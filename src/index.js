@@ -1809,8 +1809,18 @@ async function finishPortability(query, jid) {
     saved.push(doc);
   }
 
-  await c.portability.deleteMany({ _id: { $in: rows.map(x => x._id) } });
-  return { ok: true, count: saved.length, records: saved };
+  const completedIds = rows
+    .filter(row => !saved.some(item => item.duplicate && item.phone === row.keep))
+    .map(row => row._id);
+  if (completedIds.length) {
+    await c.portability.deleteMany({ _id: { $in: completedIds } });
+  }
+  return {
+    ok: true,
+    count: saved.filter(item => !item.duplicate).length,
+    duplicates: saved.filter(item => item.duplicate),
+    records: saved
+  };
 }
 
 async function finishPortabilityById(id, jid) {
@@ -4655,15 +4665,16 @@ async function handleMessage(msg) {
         await send(jid, "ℹ️ No encontré una portabilidad para *" + query + "*.");
         return;
       }
-      const body = result.records.map((x, i) =>
-        (result.records.length > 1 ? (i + 1) + ". " : "") +
+      const completed = result.records.filter(x => !x.duplicate);
+      const body = completed.map((x, i) =>
+        (completed.length > 1 ? (i + 1) + ". " : "") +
         "👤 *" + x.name + "*\n" +
         "📱 " + formatTel(x.phone)
       ).join("\n\n");
       const duplicates = result.records.filter(x => x.duplicate);
       await send(jid,
-        "✅ *PORTABILIDAD FINALIZADA*\n\n" + body +
-        (duplicates.length ? "\n\n⚠️ " + duplicates.length + " número(s) ya estaban registrados y no se duplicaron." : "")
+        (completed.length ? "✅ *PORTABILIDAD(ES) FINALIZADA(S)*\n\n" + body : "ℹ️ No se finalizó ninguna portabilidad.") +
+        (duplicates.length ? "\n\n⚠️ " + duplicates.length + " número(s) ya estaban registrados y su portabilidad sigue pendiente para revisión." : "")
       );
       return;
     }
