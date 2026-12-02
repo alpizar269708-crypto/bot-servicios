@@ -27,6 +27,7 @@
     .code{font-size:28px;letter-spacing:.17em;font-weight:850;color:var(--green);text-align:center;padding:22px 8px;background:var(--mint);border-radius:12px;margin:16px 0}
     .status{display:flex;align-items:center;gap:9px;border-radius:10px;padding:11px 12px;background:#f3f6f4;font-size:12px;color:var(--muted);margin-top:16px}.dot{width:9px;height:9px;border-radius:50%;background:#aab7b0}.dot.ok{background:#20a464;box-shadow:0 0 0 4px #20a46420}.dot.wait{background:#e5a329;box-shadow:0 0 0 4px #e5a32920}
     .hint{font-size:12px;margin:13px 0 0}.error{color:#b42318}.connected{background:#e9f8ef;color:#176b3c}
+    .admin{border-top:1px solid var(--line);margin-top:20px;padding-top:18px}.admin h3{font-size:14px;margin:0 0 6px}.admin p{font-size:12px;margin:0;color:var(--muted);line-height:1.5}.btn.danger{background:#a83232}.btn.danger:hover{background:#8e2626}
     footer{text-align:center;color:#87958f;font-size:11px;padding:0 15px 25px}
     @media(max-width:760px){main{grid-template-columns:1fr;margin:20px auto;gap:14px}.intro{min-height:auto;padding:25px}.steps{margin-top:22px}.security{margin-top:22px}.card{padding:22px}}
   </style>
@@ -50,6 +51,12 @@
     <div class="view active" id="view-qr"><div class="qrbox" id="qrbox"><div class="placeholder"><div class="symbol">▦</div><b>Tu código QR aparecerá aquí</b><p class="hint">Pulsa el botón para iniciar la vinculación.</p></div></div><button class="btn" id="qrButton">Generar código QR</button><p class="hint">Escanéalo desde WhatsApp → Dispositivos vinculados → Vincular un dispositivo.</p></div>
     <div class="view" id="view-phone"><label for="phone">Número de celular mexicano (10 dígitos)</label><input class="phone" id="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" pattern="[0-9]{10}" placeholder="Ej. 5512345678"><p class="hint">No escribas +52 ni +52 1. El sistema agregará el prefijo automáticamente.</p><button class="btn" id="pairButton">Generar código de vinculación</button><div id="codebox"></div><p class="hint">En WhatsApp, selecciona Dispositivos vinculados → Vincular con número de teléfono.</p></div>
     <div class="status" id="status"><span class="dot" id="dot"></span><span id="statusText">Esperando que elijas un método de vinculación.</span></div>
+    <div class="admin">
+      <h3>Administrar sesión</h3>
+      <p>Cierra la sesión actual de WhatsApp y elimina únicamente sus credenciales guardadas. Después podrás vincular otra cuenta con QR o número.</p>
+      <button class="btn danger" id="resetButton" type="button">Cerrar sesión y limpiar credenciales</button>
+      <p class="hint">Esta acción desconecta el dispositivo vinculado y no borra servicios, pagos ni datos del bot.</p>
+    </div>
   </section>
 </main>
 <footer>Bot Servicios · La conexión se mantiene en el servidor mientras la sesión siga vinculada.</footer>
@@ -72,6 +79,30 @@
     if (!response.ok) throw new Error(data.error || "No se pudo completar la solicitud.");
     return data;
   }
+  async function postApi(url) {
+    const response = await fetch(url, { method: "POST", cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "No se pudo completar la solicitud.");
+    return data;
+  }
+  $("resetButton").addEventListener("click", async () => {
+    const confirmed = window.confirm("¿Cerrar la sesión de WhatsApp y borrar sus credenciales guardadas? El bot quedará desconectado y podrás vincular otra cuenta.");
+    if (!confirmed) return;
+    const button = $("resetButton");
+    button.disabled = true;
+    button.textContent = "Cerrando sesión…";
+    try {
+      const result = await postApi("/session/reset");
+      $("qrbox").innerHTML = '<div class="placeholder"><div class="symbol">▦</div><b>Sesión limpiada</b><p class="hint">Ya puedes generar un nuevo QR o código.</p></div>';
+      $("codebox").innerHTML = "";
+      setStatus(result.message || "Sesión cerrada. Ya puedes vincular otra cuenta.", "wait");
+    } catch (error) {
+      setStatus(error.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Cerrar sesión y limpiar credenciales";
+    }
+  });
   $("qrButton").addEventListener("click", async () => {
     $("qrButton").disabled = true;
     $("qrbox").innerHTML = '<div class="placeholder"><div class="symbol">◌</div><b>Preparando código QR…</b><p class="hint">Esto puede tardar unos segundos.</p></div>';
