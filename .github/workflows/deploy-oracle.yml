@@ -40,9 +40,9 @@ jobs:
           ORACLE_KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\\n' "$ORACLE_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$ORACLE_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          printf '%s\\n' "$ORACLE_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$ORACLE_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
       - name: Deploy and verify health
@@ -54,7 +54,7 @@ jobs:
           ORACLE_PORT: ${{ secrets.ORACLE_PORT }}
         run: |
           PORT="${ORACLE_PORT:-22}"
-          ssh -i ~/.ssh/id_ed25519 -p "$PORT" \\
-            -o BatchMode=yes -o StrictHostKeyChecking=yes \\
-            "$ORACLE_USER@$ORACLE_HOST" \\
+          ssh -i ~/.ssh/id_ed25519 -p "$PORT" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$ORACLE_USER@$ORACLE_HOST" \
             "sudo /usr/local/sbin/deploy-bot-servicios"
