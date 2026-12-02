@@ -1713,19 +1713,31 @@ function splitPortabilityArgs(args) {
   return { name, imei, temporary, keep, emailSuffix };
 }
 
-async function saveTelRecord(args, jid) {
+async function saveTelRecord(args, jid, options = {}) {
   const parsed = splitNameAndPhoneArgs(args);
   if (!parsed) return { ok: false };
 
   const c = await collections();
+  const existing = await c.telRecords.findOne({ phone: parsed.phone });
+  if (existing && !options.replace) {
+    return { ok: false, duplicate: true, existing, parsed };
+  }
+
   const doc = {
     name: parsed.name,
     normalizedName: normalizeStoredName(parsed.name),
     phone: parsed.phone,
     emailSuffix: parsed.emailSuffix || "",
-    createdAt: new Date(),
-    createdBy: jid
+    createdAt: existing ? (existing.createdAt || new Date()) : new Date(),
+    updatedAt: existing ? new Date() : undefined,
+    createdBy: existing?.createdBy || jid,
+    updatedBy: existing ? jid : undefined
   };
+
+  if (existing) {
+    await c.telRecords.updateOne({ _id: existing._id }, { $set: doc });
+    return { ok: true, replaced: true, doc: { ...existing, ...doc, _id: existing._id }, previous: existing };
+  }
 
   await c.telRecords.insertOne(doc);
   return { ok: true, doc };
@@ -1738,7 +1750,7 @@ async function findTelRecords(query) {
   const { telRecords } = await collections();
 
   if (/^\d{10}$/.test(digits) && !/[a-záéíóúñ]/i.test(q)) {
-    return telRecords.find({ phone: digits }).sort({ createdAt: 1 }).toArray();
+    return telRecords.find({ phone: digits }).sort({ normalizedName: 1, name: 1 }).toArray();
   }
 
   if (!nq) return [];
@@ -1748,12 +1760,12 @@ async function findTelRecords(query) {
   // También funciona con acentos porque normalizedName ya está normalizado.
   return telRecords.find({
     normalizedName: { $regex: escapeRegex(nq) }
-  }).sort({ createdAt: 1 }).toArray();
+  }).sort({ normalizedName: 1, name: 1 }).toArray();
 }
 
 async function allTelRecords() {
   const { telRecords } = await collections();
-  return telRecords.find({}).sort({ createdAt: 1, _id: 1 }).toArray();
+  return telRecords.find({}).sort({ normalizedName: 1, name: 1, phone: 1 }).toArray();
 }
 
 async function deleteTelRecord(id) {
@@ -1788,6 +1800,11 @@ async function finishPortability(query, jid) {
       createdBy: jid,
       source: "portafin"
     };
+    const existing = await c.telRecords.findOne({ phone: doc.phone });
+    if (existing) {
+      saved.push({ ...doc, duplicate: true, existingName: existing.name });
+      continue;
+    }
     await c.telRecords.insertOne(doc);
     saved.push(doc);
   }
@@ -1813,6 +1830,10 @@ async function finishPortabilityById(id, jid) {
     source: "portafin"
   };
 
+  const existing = await c.telRecords.findOne({ phone: doc.phone });
+  if (existing) {
+    return { ok: false, duplicate: true, existing, record: doc };
+  }
   await c.telRecords.insertOne(doc);
   await c.portability.deleteOne({ _id: row._id });
   return { ok: true, count: 1, records: [doc], removedTemporary: row.temporary };
@@ -1867,8 +1888,19 @@ async function saveTelRecordsMassive(raw, jid) {
   if (!records.length) return { ok: false, saved: 0, invalid: lines.length };
 
   const c = await collections();
-  const result = await c.telRecords.insertMany(records);
-  return { ok: true, saved: result.insertedCount, invalid: invalid.length };
+  const seen = new Set();
+  const uniqueRecords = [];
+  let duplicates = 0;
+  for (const record of records) {
+    if (seen.has(record.phone) || await c.telRecords.findOne({ phone: record.phone }, { projection: { _id: 1 } })) {
+      duplicates++;
+      continue;
+    }
+    seen.add(record.phone);
+    uniqueRecords.push(record);
+  }
+  if (uniqueRecords.length) await c.telRecords.insertMany(uniqueRecords);
+  return { ok: true, saved: uniqueRecords.length, duplicates, invalid: invalid.length };
 }
 
 async function savePortability(args, jid) {
@@ -4031,6 +4063,43 @@ async function handleMessage(msg) {
       return;
     }
 
+    if (pendingAction.type === "tel_replace_confirm") {
+      const answer = norm(choiceText);
+      if (answer === "si" || answer === "sí") {
+        const c = await collections();
+        const current = await c.telRecords.findOne({ _id: pendingAction.existingId, phone: pendingAction.phone });
+        if (!current) {
+          await clearPendingAction(jid);
+          await send(jid, "ℹ️ El registro anterior ya no existe. Vuelve a ejecutar *guardartel*.");
+          return;
+        }
+        const replacement = await saveTelRecord(
+          pendingAction.name + " " + pendingAction.phone + (pendingAction.emailSuffix ? " " + pendingAction.emailSuffix : ""),
+          jid,
+          { replace: true }
+        );
+        await clearPendingAction(jid);
+        if (!replacement.ok) {
+          await send(jid, "❌ No se pudo reemplazar el teléfono. Inténtalo nuevamente.");
+          return;
+        }
+        await send(jid,
+          "🔄 *TELÉFONO REEMPLAZADO*\n" +
+          "👤 Antes: *" + (current.name || "Sin nombre") + "*\n" +
+          "👤 Ahora: *" + replacement.doc.name + "*\n" +
+          "📱 " + formatTel(replacement.doc.phone)
+        );
+        return;
+      }
+      if (answer === "no" || answer === "no gracias") {
+        await clearPendingAction(jid);
+        await send(jid, "✅ Se conservó el registro anterior. No se hizo ningún cambio.");
+        return;
+      }
+      await send(jid, "❌ Responde *sí* para reemplazar o *no* para conservar el registro actual. También puedes escribir *cancelar*.");
+      return;
+    }
+
     if (pendingAction.type === "tel_delete_select") {
       if (selectedNumber && pendingAction.recordIds[selectedNumber - 1]) {
         const selectedId = pendingAction.recordIds[selectedNumber - 1];
@@ -4405,8 +4474,27 @@ async function handleMessage(msg) {
 
     if (directCommand === "guardartel") {
       const result = await saveTelRecord(directParts.slice(1).join(" "), jid);
-      if (!result.ok) {
+      if (!result.ok && !result.duplicate) {
         await send(jid, "❌ Usa: Guardartel nombre 10dígitos 2dígitos(opcional)");
+        return;
+      }
+      if (result.duplicate) {
+        await savePendingAction(jid, {
+          type: "tel_replace_confirm",
+          phone: result.parsed.phone,
+          name: result.parsed.name,
+          emailSuffix: result.parsed.emailSuffix || "",
+          existingId: result.existing._id,
+          existingName: result.existing.name || "Sin nombre"
+        });
+        await send(jid,
+          "⚠️ *NÚMERO YA REGISTRADO*\n\n" +
+          "📱 " + formatTel(result.parsed.phone) + "\n" +
+          "👤 Registro actual: *" + (result.existing.name || "Sin nombre") + "*\n" +
+          "👤 Nuevo registro: *" + result.parsed.name + "*\n\n" +
+          "¿Deseas reemplazar el registro anterior?\n" +
+          "Responde *sí* para reemplazar o *no* para conservarlo. También puedes escribir *cancelar*."
+        );
         return;
       }
       await send(jid,
@@ -4538,6 +4626,14 @@ async function handleMessage(msg) {
         const result = await finishPortabilityById(selectedId, jid);
         await clearPendingAction(jid);
         if (!result.ok) {
+          if (result.duplicate) {
+            await send(jid,
+              "⚠️ *NÚMERO YA REGISTRADO*\n\n" +
+              "📱 " + formatTel(result.record.phone) + " ya pertenece a *" + (result.existing.name || "otro registro") + "* en la lista de teléfonos.\n" +
+              "No se duplicó ni se eliminó la portabilidad pendiente. Revisa el registro existente antes de finalizarla."
+            );
+            return;
+          }
           await send(jid, "ℹ️ Esa portabilidad ya no está pendiente. Escribe *verporta* para actualizar la lista.");
           return;
         }
@@ -4564,7 +4660,11 @@ async function handleMessage(msg) {
         "👤 *" + x.name + "*\n" +
         "📱 " + formatTel(x.phone)
       ).join("\n\n");
-      await send(jid, "✅ *PORTABILIDAD FINALIZADA*\n\n" + body);
+      const duplicates = result.records.filter(x => x.duplicate);
+      await send(jid,
+        "✅ *PORTABILIDAD FINALIZADA*\n\n" + body +
+        (duplicates.length ? "\n\n⚠️ " + duplicates.length + " número(s) ya estaban registrados y no se duplicaron." : "")
+      );
       return;
     }
 
@@ -4693,9 +4793,10 @@ async function handleMessage(msg) {
         return;
       }
       await send(jid,
-        "✅ *TELÉFONOS GUARDADOS*\n" +
-        "📱 " + result.saved +
-        (result.invalid ? "\n⚠️ Omitidos: " + result.invalid : "")
+        "✅ *CARGA DE TELÉFONOS COMPLETADA*\n" +
+        "📱 Guardados: " + result.saved +
+        (result.duplicates ? "\n⚠️ Duplicados omitidos: " + result.duplicates : "") +
+        (result.invalid ? "\n❌ Registros inválidos: " + result.invalid : "")
       );
       return;
     }
