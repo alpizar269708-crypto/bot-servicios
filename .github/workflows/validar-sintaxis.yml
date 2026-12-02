@@ -1,4 +1,4 @@
-name: Validar sintaxis
+name: Validar proyecto
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  syntax:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - name: Descargar repositorio
@@ -16,9 +16,23 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Revisar sintaxis de JavaScript
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+      - name: Revisar sintaxis JavaScript
         run: |
           node --check src/index.js
           node --check src/mongoAuth.js
+      - name: Revisar instalador Oracle
+        run: bash -n deploy/oracle-setup.sh
+      - name: Revisar JavaScript del panel
+        run: |
+          node - <<'NODE'
+          const fs = require("fs");
+          const html = fs.readFileSync("public/panel.html", "utf8");
+          const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+          if (!match) throw new Error("No se encontró el script del panel");
+          new Function(match[1]);
+          console.log("JavaScript del panel válido");
+          NODE
       - name: Validar package.json
         run: node -e "JSON.parse(require('fs').readFileSync('package.json', 'utf8'))"
