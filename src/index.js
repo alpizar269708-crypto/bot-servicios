@@ -115,10 +115,13 @@ app.get("/pairing", async (req, res) => {
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
   if (botConnected) return res.json({ ok: true, connected: true });
 
-  const phone = cleanPhone(req.query.phone);
-  if (!phone || phone.length < 10) {
-    return res.status(400).json({ ok: false, error: "Escribe un número de teléfono válido." });
+  const localPhone = cleanPhone(req.query.phone);
+  if (!/^\d{10}$/.test(localPhone)) {
+    return res.status(400).json({ ok: false, error: "Escribe únicamente los 10 dígitos del celular mexicano." });
   }
+  // México: primero el formato actual 52 + 10 dígitos.
+  // Si WhatsApp lo rechaza, se prueba el formato móvil histórico 521 + 10 dígitos.
+  const phone = "52" + localPhone;
 
   try {
     loginMode = "phone";
@@ -167,7 +170,15 @@ async function generatePairingCode() {
 
   pairingInProgress = true;
   try {
-    const code = await sock.requestPairingCode(requestedPairingPhone);
+    let code;
+    try {
+      code = await sock.requestPairingCode(requestedPairingPhone);
+    } catch (firstError) {
+      const localPhone = String(requestedPairingPhone).replace(/^52/, "");
+      if (!/^\d{10}$/.test(localPhone)) throw firstError;
+      console.warn("WhatsApp rechazó el formato 52; se intentará el formato histórico 521.");
+      code = await sock.requestPairingCode("521" + localPhone);
+    }
     currentPairingCode = code;
     currentQR = null;
     console.log("🔐 Código de vinculación generado desde el panel.");
