@@ -29,7 +29,7 @@ jobs:
           node - <<'NODE'
           const fs = require("fs");
           const html = fs.readFileSync("public/panel.html", "utf8");
-          const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+          const match = html.match(/<script>([\s\S]*?)<\/script>/);
           if (!match) throw new Error("No se encontró el script del panel");
           new Function(match[1]);
           console.log("JavaScript del panel válido");
