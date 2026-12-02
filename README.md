@@ -44,7 +44,6 @@ El bot utiliza MongoDB Atlas para datos operativos y para persistir la sesión/l
 Variables requeridas:
 - `MONGO_URI`
 - `OWNER_PHONE`
-- `PAIRING_PHONE`
 
 Variables opcionales:
 - `MONGO_DB_NAME` (por defecto `bot_servicios`)
@@ -59,7 +58,7 @@ Variables opcionales:
 
 El panel web permite vincular por:
 1. Código QR actualizado automáticamente.
-2. Código de vinculación de WhatsApp usando el número con código de país.
+2. Código de vinculación: se escriben únicamente los 10 dígitos del celular mexicano. El servidor agrega automáticamente el prefijo `52` y, si WhatsApp rechaza ese formato, prueba el formato móvil histórico `521`. No se configura `PAIRING_PHONE` en el entorno.
 
 El estado de conexión se actualiza automáticamente. El QR se genera localmente en el servidor; no se envía a servicios externos de generación de QR.
 
@@ -75,7 +74,7 @@ Repositorio: https://github.com/alpizar269708-crypto/bot-servicios
 4. Agrega los secretos de GitHub Actions descritos abajo.
 5. Inicia el servicio con `sudo systemctl enable --now bot-servicios`.
 
-El instalador deja el servicio preparado, pero no inicia el bot hasta que MongoDB y los números estén configurados.
+El instalador deja el servicio preparado, pero no inicia el bot hasta que MongoDB y `OWNER_PHONE` estén configurados. El número para vincular se introduce directamente en la página.
 
 ## Despliegue automático GitHub → Oracle
 
