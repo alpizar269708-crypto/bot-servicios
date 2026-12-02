@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#075e54">
+  <title>Vincular WhatsApp · Bot Servicios</title>
+  <style>
+    :root{color-scheme:light;--green:#075e54;--green2:#128c7e;--mint:#e7f5ef;--ink:#172b27;--muted:#64756f;--line:#e5ece8;--bg:#f4f7f5}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);min-height:100vh}
+    header{height:66px;background:var(--green);color:#fff;display:flex;align-items:center;padding:0 max(22px,calc((100vw - 1080px)/2));gap:13px;box-shadow:0 2px 8px #0002}
+    .logo{width:38px;height:38px;border-radius:12px;background:#ffffff20;display:grid;place-items:center;font-size:21px}header strong{font-size:16px}header small{display:block;color:#c9e8df;font-size:12px;margin-top:2px}
+    main{max-width:1000px;margin:38px auto;padding:0 20px;display:grid;grid-template-columns:1.05fr .95fr;gap:22px;align-items:stretch}
+    .intro,.card{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 30px #153b2b0a}
+    .intro{padding:34px;display:flex;flex-direction:column;justify-content:space-between;min-height:510px;background:linear-gradient(145deg,#fff,#f0f8f4)}
+    .eyebrow{font-size:12px;font-weight:750;letter-spacing:.12em;color:var(--green2);text-transform:uppercase}
+    h1{font-size:clamp(27px,4vw,39px);line-height:1.12;margin:15px 0 13px;letter-spacing:-.04em}
+    p{color:var(--muted);line-height:1.6}.steps{display:grid;gap:16px;margin-top:30px}.step{display:flex;gap:13px;align-items:flex-start}.num{width:30px;height:30px;border-radius:50%;background:var(--mint);color:var(--green);font-weight:800;display:grid;place-items:center;flex:none}.step b{display:block;font-size:14px;margin:2px 0 3px}.step span{font-size:13px;color:var(--muted);line-height:1.45}
+    .security{font-size:12px;border-top:1px solid var(--line);padding-top:18px;margin-top:26px}
+    .card{padding:27px}.card h2{font-size:19px;margin:0 0 6px}.sub{font-size:13px;margin:0 0 22px}
+    .tabs{display:grid;grid-template-columns:1fr 1fr;background:#f0f4f2;padding:4px;border-radius:11px;gap:4px;margin:18px 0 20px}
+    .tab{border:0;border-radius:8px;padding:11px 8px;background:transparent;color:#60716b;font-weight:700;cursor:pointer}.tab.active{background:#fff;color:var(--green);box-shadow:0 1px 5px #0001}
+    .view{display:none}.view.active{display:block}.qrbox{min-height:260px;border:1px dashed #d6e3dc;border-radius:14px;background:#fbfdfc;display:grid;place-items:center;padding:18px;text-align:center}
+    .qrbox img{width:min(250px,100%);height:auto;image-rendering:pixelated}.placeholder{max-width:230px}.placeholder .symbol{font-size:42px}
+    label{font-size:13px;font-weight:700;display:block;margin:0 0 8px}.phone{width:100%;height:48px;border:1px solid #d6e1dc;border-radius:10px;padding:0 13px;font-size:16px;outline:none}.phone:focus{border-color:var(--green2);box-shadow:0 0 0 3px #128c7e20}
+    .btn{width:100%;border:0;border-radius:10px;background:var(--green2);color:#fff;font-size:14px;font-weight:750;padding:14px;cursor:pointer;margin-top:13px}.btn:disabled{opacity:.55;cursor:wait}
+    .code{font-size:28px;letter-spacing:.17em;font-weight:850;color:var(--green);text-align:center;padding:22px 8px;background:var(--mint);border-radius:12px;margin:16px 0}
+    .status{display:flex;align-items:center;gap:9px;border-radius:10px;padding:11px 12px;background:#f3f6f4;font-size:12px;color:var(--muted);margin-top:16px}.dot{width:9px;height:9px;border-radius:50%;background:#aab7b0}.dot.ok{background:#20a464;box-shadow:0 0 0 4px #20a46420}.dot.wait{background:#e5a329;box-shadow:0 0 0 4px #e5a32920}
+    .hint{font-size:12px;margin:13px 0 0}.error{color:#b42318}.connected{background:#e9f8ef;color:#176b3c}
+    footer{text-align:center;color:#87958f;font-size:11px;padding:0 15px 25px}
+    @media(max-width:760px){main{grid-template-columns:1fr;margin:20px auto;gap:14px}.intro{min-height:auto;padding:25px}.steps{margin-top:22px}.security{margin-top:22px}.card{padding:22px}}
+  </style>
+</head>
+<body>
+<header><div class="logo">✳</div><div><strong>Bot Servicios</strong><small>Vinculación segura de WhatsApp</small></div></header>
+<main>
+  <section class="intro">
+    <div><div class="eyebrow">Conectar dispositivo</div><h1>Vincula tu WhatsApp al bot</h1><p>Elige cómo quieres conectar la cuenta. Puedes escanear un código QR o solicitar un código de vinculación desde tu teléfono.</p>
+      <div class="steps">
+        <div class="step"><div class="num">1</div><div><b>Abre WhatsApp</b><span>En tu teléfono, entra a Dispositivos vinculados.</span></div></div>
+        <div class="step"><div class="num">2</div><div><b>Selecciona el método</b><span>Escanea el QR o elige “Vincular con número de teléfono”.</span></div></div>
+        <div class="step"><div class="num">3</div><div><b>Confirma la vinculación</b><span>Espera a que el panel confirme que el bot está conectado.</span></div></div>
+      </div>
+    </div>
+    <div class="security">🔒 El panel requiere autenticación. No compartas el QR ni el código de vinculación con otras personas.</div>
+  </section>
+  <section class="card">
+    <h2>Conectar dispositivo</h2><p class="sub">Selecciona una opción para comenzar.</p>
+    <div class="tabs"><button class="tab active" data-tab="qr">▦ Código QR</button><button class="tab" data-tab="phone">⌗ Número de teléfono</button></div>
+    <div class="view active" id="view-qr"><div class="qrbox" id="qrbox"><div class="placeholder"><div class="symbol">▦</div><b>Tu código QR aparecerá aquí</b><p class="hint">Pulsa el botón para iniciar la vinculación.</p></div></div><button class="btn" id="qrButton">Generar código QR</button><p class="hint">Escanéalo desde WhatsApp → Dispositivos vinculados → Vincular un dispositivo.</p></div>
+    <div class="view" id="view-phone"><label for="phone">Número de WhatsApp con código de país</label><input class="phone" id="phone" inputmode="numeric" autocomplete="tel" placeholder="Ej. 5215512345678"><button class="btn" id="pairButton">Generar código de vinculación</button><div id="codebox"></div><p class="hint">En WhatsApp, selecciona Dispositivos vinculados → Vincular con número de teléfono.</p></div>
+    <div class="status" id="status"><span class="dot" id="dot"></span><span id="statusText">Esperando que elijas un método de vinculación.</span></div>
+  </section>
+</main>
+<footer>Bot Servicios · La conexión se mantiene en el servidor mientras la sesión siga vinculada.</footer>
+<script>
+  const $ = id => document.getElementById(id);
+  let polling = false;
+  function setStatus(message, type="") {
+    $("statusText").textContent = message;
+    $("dot").className = "dot" + (type ? " " + type : "");
+    $("status").className = "status" + (type === "ok" ? " connected" : "");
+  }
+  document.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === button));
+    $("view-qr").classList.toggle("active", button.dataset.tab === "qr");
+    $("view-phone").classList.toggle("active", button.dataset.tab === "phone");
+  }));
+  async function api(url) {
+    const response = await fetch(url, { cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "No se pudo completar la solicitud.");
+    return data;
+  }
+  $("qrButton").addEventListener("click", async () => {
+    $("qrButton").disabled = true;
+    $("qrbox").innerHTML = '<div class="placeholder"><div class="symbol">◌</div><b>Preparando código QR…</b><p class="hint">Esto puede tardar unos segundos.</p></div>';
+    try { await api("/qr"); setStatus("Solicitando un código QR a WhatsApp…","wait"); }
+    catch (e) { setStatus(e.message,""); $("qrbox").textContent = e.message; }
+    finally { $("qrButton").disabled = false; }
+  });
+  $("pairButton").addEventListener("click", async () => {
+    const phone = $("phone").value.replace(/\D/g,"");
+    if (phone.length < 10) { setStatus("Escribe el número completo con código de país."); $("phone").focus(); return; }
+    $("pairButton").disabled = true;
+    $("codebox").innerHTML = '<p class="hint">Solicitando código…</p>';
+    try {
+      const data = await api("/pairing?phone=" + encodeURIComponent(phone));
+      if (data.pairingCode) showCode(data.pairingCode);
+      setStatus("WhatsApp está preparando el código de vinculación…","wait");
+    } catch (e) { $("codebox").textContent = e.message; setStatus(e.message); }
+    finally { $("pairButton").disabled = false; }
+  });
+  function showCode(code) {
+    const formatted = String(code).replace(/(.{4})/g,"$1-").replace(/-$/,"");
+    $("codebox").innerHTML = '<div class="code"></div><p class="hint">Escribe este código en WhatsApp para completar la vinculación.</p>';
+    $("codebox").querySelector(".code").textContent = formatted;
+  }
+  async function refresh() {
+    try {
+      const data = await api("/status");
+      if (data.connected) {
+        setStatus("WhatsApp está conectado. El bot se encuentra activo.","ok");
+        $("qrbox").innerHTML = '<div class="placeholder"><div class="symbol">✓</div><b>Dispositivo vinculado</b><p class="hint">La sesión está activa en el servidor.</p></div>';
+        $("codebox").innerHTML = "";
+        return;
+      }
+      if (data.qrImage && $("view-qr").classList.contains("active")) {
+        $("qrbox").innerHTML = "";
+        const img = document.createElement("img"); img.src = data.qrImage; img.alt = "Código QR de vinculación de WhatsApp"; $("qrbox").appendChild(img);
+        setStatus("Código QR listo. Escanéalo desde WhatsApp.","wait");
+      } else if (data.pairingCode && $("view-phone").classList.contains("active")) {
+        showCode(data.pairingCode);
+        setStatus("Código listo. Introdúcelo en WhatsApp.","wait");
+      }
+    } catch (e) {
+      if (e.message) setStatus(e.message);
+    }
+  }
+  refresh();
+  setInterval(refresh, 1800);
+</script>
+</body>
+</html>

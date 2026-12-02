@@ -1,34 +1,35 @@
 # BOT DE SERVICIOS
 
-Bot de WhatsApp para servicios, pagos, transferencias, deudores y ciclos.
-Stack: Baileys + MongoDB + Render.
+Bot independiente de WhatsApp para servicios, pagos, transferencias, deudores y ciclos.
 
-## COMANDOS
+**Stack:** Node.js 20+, Baileys, MongoDB Atlas y Express.  
+**Producción:** Oracle Cloud VM con despliegue automático desde GitHub Actions.
 
-!menu
-!activarbotservicios
-!pag NOMBRE
-!transferencia NOMBRE IMPORTE
-!deudores
-!pagados
-!listaservicios
-!cuenta nueva MONTO
-!cerrar ciclo
+## Comandos
+
+- `!menu`
+- `!activarbotservicios`
+- `!pag NOMBRE`
+- `!transferencia NOMBRE IMPORTE`
+- `!deudores`
+- `!pagados`
+- `!listaservicios`
+- `!cuenta nueva MONTO`
+- `!cerrar ciclo`
 
 Todos son de una palabra salvo las dos excepciones solicitadas: cuenta nueva y cerrar ciclo.
 
-## REGISTRO NATURAL
+## Registro natural
 
 Se acepta importe antes o después del nombre:
-250 Juan
-Juan 250
-!250 Juan
 
-Se normalizan acentos, mayúsculas y espacios para tolerar dictado y pequeñas variaciones.
-Las transferencias se guardan, pero no entran en la suma de servicios.
-Los deudores permanecen guardados hasta que se registra su pago.
+- `250 Juan`
+- `Juan 250`
+- `!250 Juan`
 
-## CORREGIR UN PAGO REGISTRADO POR ERROR
+Se normalizan acentos, mayúsculas y espacios para tolerar dictado y pequeñas variaciones. Las transferencias se guardan, pero no entran en la suma de servicios. Los deudores permanecen guardados hasta que se registra su pago.
+
+## Corregir un pago registrado por error
 
 - Responde al mensaje de confirmación del bot con `errorp` o `errorpago`.
 - También puedes responder `errorp` a otro mensaje que mencione de forma inequívoca a la persona.
@@ -36,25 +37,68 @@ Los deudores permanecen guardados hasta que se registra su pago.
 
 El pago más reciente de esa persona en la cuenta activa se deshace y los servicios vuelven a quedar pendientes en `deudores`.
 
-## MONGODB
+## MongoDB
 
-Crear una base en MongoDB Atlas, usuario de base de datos y acceso de red para Render.
-Guardar la cadena de conexión en MONGO_URI. No subir credenciales a GitHub.
+El bot utiliza MongoDB Atlas para datos operativos y para persistir la sesión/llaves de Baileys. La sesión no depende del disco local de Oracle.
 
-## RENDER
+Variables requeridas:
+- `MONGO_URI`
+- `OWNER_PHONE`
+- `PAIRING_PHONE`
 
-Crear un Background Worker desde este repositorio.
-Build: npm install
-Start: npm start
+Variables opcionales:
+- `MONGO_DB_NAME` (por defecto `bot_servicios`)
+- `COLLECTION_NAME` (por defecto `bot_servicios`)
+- `MULTIPLIER_250` (por defecto `1`)
+- `COMMAND_PREFIX` (por defecto `!`)
+- `PORT` (Oracle: `3107`)
+- `PANEL_PASSWORD` (obligatoria para abrir el panel)
 
-Variables: MONGO_URI, MONGO_DB_NAME, OWNER_PHONE, PAIRING_PHONE, MULTIPLIER_250, COMMAND_PREFIX y COLLECTION_NAME.
+**Nunca subas `.env`, contraseñas, claves privadas ni archivos de sesión a GitHub.**
 
-## WHATSAPP
+## Panel de vinculación de WhatsApp
 
-El primer arranque muestra QR en logs. Si PAIRING_PHONE está configurado, también solicita código de vinculación.
-En WhatsApp: Ajustes > Dispositivos vinculados > Vincular un dispositivo > Vincular con número de teléfono.
+El panel web permite vincular por:
+1. Código QR actualizado automáticamente.
+2. Código de vinculación de WhatsApp usando el número con código de país.
 
-IMPORTANTE: los datos operativos y las credenciales de la sesión de Baileys se guardan en MongoDB. Esto permite que el Worker de Render pueda reiniciarse sin perder la sesión por depender de almacenamiento local.
+El estado de conexión se actualiza automáticamente. El QR se genera localmente en el servidor; no se envía a servicios externos de generación de QR.
+
+El panel y sus endpoints requieren autenticación HTTP Basic mediante `PANEL_PASSWORD`. El endpoint `/health` permanece disponible para comprobaciones internas.
+
+## Oracle Cloud: instalación inicial
+
+Repositorio: https://github.com/alpizar269708-crypto/bot-servicios
+
+1. Crea una clave SSH Ed25519 en tu PC y registra su clave pública en el usuario `botdeploy` al ejecutar `deploy/oracle-setup.sh`.
+2. Ejecuta el script de instalación inicial como root en una VM Ubuntu 22.04/24.04. Instala Node.js 20, prepara el usuario y directorio independientes, crea el servicio systemd y configura el puerto `3107`.
+3. Copia el archivo local de variables a `/etc/bot-servicios.env`. Conserva el `PANEL_PASSWORD` que genera el instalador y añade las variables del bot. El archivo debe pertenecer a root y tener permisos `640`.
+4. Agrega los secretos de GitHub Actions descritos abajo.
+5. Inicia el servicio con `sudo systemctl enable --now bot-servicios`.
+
+El instalador deja el servicio preparado, pero no inicia el bot hasta que MongoDB y los números estén configurados.
+
+## Despliegue automático GitHub → Oracle
+
+El workflow `.github/workflows/deploy-oracle.yml` se ejecuta al hacer push a `main` y también permite ejecución manual.
+
+Configura estos secretos en **GitHub → Settings → Secrets and variables → Actions**:
+
+- `ORACLE_HOST`: IP pública o hostname de Oracle.
+- `ORACLE_USER`: `botdeploy`.
+- `ORACLE_SSH_KEY`: clave privada SSH correspondiente a la pública instalada en Oracle.
+- `ORACLE_KNOWN_HOSTS`: salida verificada de `ssh-keyscan -p 22 IP_DE_ORACLE` (o el puerto SSH real).
+- `ORACLE_PORT`: puerto SSH (opcional; por defecto `22`).
+
+Cada despliegue actualiza el checkout de `main`, instala dependencias de producción, reinicia solo `bot-servicios` y verifica `/health`. No reinicia los otros bots.
+
+## Puerto y seguridad
+
+- Puerto HTTP de la aplicación: **3107/TCP**.
+- Escucha en `0.0.0.0`.
+- Abre TCP 3107 en la regla de entrada de Oracle y en UFW si está activo.
+- No publiques el panel sin contraseña. Para uso público, coloca HTTPS delante del panel (proxy inverso con certificado TLS); Basic Auth sobre HTTP no cifra las credenciales.
+- Mantén el acceso SSH restringido y no compartas la clave privada.
 
 ## Menú de bultos, precios y cuenta temporal
 

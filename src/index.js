@@ -52,6 +52,9 @@ const {
 const { MongoClient } = require("mongodb");
 const pino = require("pino");
 const express = require("express");
+const path = require("path");
+const crypto = require("crypto");
+const QRCode = require("qrcode");
 const { useMongoDBAuthState } = require("./mongoAuth");
 const mongoose = require("mongoose");
 
@@ -87,6 +90,27 @@ const botSentMessageIds = new Set();
 const app = express();
 app.use(express.urlencoded({ extended: true }));
 const PORT = process.env.PORT || 3000;
+const PANEL_PASSWORD = process.env.PANEL_PASSWORD || "";
+
+// El panel controla una sesión de WhatsApp: siempre exige autenticación.
+app.use((req, res, next) => {
+  if (req.path === "/health") return next();
+  if (!PANEL_PASSWORD) return res.status(503).send("Falta configurar PANEL_PASSWORD.");
+  const match = String(req.headers.authorization || "").match(/^Basic\s+(.+)$/i);
+  if (!match) {
+    res.set("WWW-Authenticate", 'Basic realm="Bot Servicios", charset="UTF-8"');
+    return res.status(401).send("Autenticación requerida.");
+  }
+  let supplied = "";
+  try { supplied = Buffer.from(match[1], "base64").toString("utf8").split(":").slice(1).join(":"); } catch {}
+  const expectedBuffer = Buffer.from(PANEL_PASSWORD);
+  const suppliedBuffer = Buffer.from(supplied);
+  if (expectedBuffer.length !== suppliedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, suppliedBuffer)) {
+    res.set("WWW-Authenticate", 'Basic realm="Bot Servicios", charset="UTF-8"');
+    return res.status(401).send("Credenciales incorrectas.");
+  }
+  next();
+});
 
 function panelStatus() {
   return {
@@ -101,9 +125,10 @@ app.get("/health", (req, res) => {
   res.type("text/plain").send("OK");
 });
 
-app.get("/status", (req, res) => {
+app.get("/status", async (req, res) => {
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
-  res.json(panelStatus());
+  const qrImage = currentQR ? await QRCode.toDataURL(currentQR, { width: 320, margin: 2 }) : null;
+  res.json({ ...panelStatus(), qrImage });
 });
 
 app.get("/pairing", async (req, res) => {
@@ -150,103 +175,9 @@ app.get("/qr", async (req, res) => {
   }
 });
 
-app.get("/", async (req, res) => {
-  if (botConnected) {
-    return res.send(`
-      <div style="font-family: Arial; text-align: center; margin-top: 50px;">
-        <h2>🤖 Bot de WhatsApp activo</h2>
-        <p>El bot ya está vinculado y trabajando en el servidor.</p>
-      </div>
-    `);
-  }
-  const html = `
-    <html>
-    <head><title>Vincular Bot</title><meta charset="utf-8"></head>
-    <body style="font-family: Arial; padding: 20px; max-width: 600px; margin: auto; text-align: center;">
-        <h2>🔌 Vincular Bot de WhatsApp</h2>
-        <form action="/iniciar" method="POST" style="text-align: left; background: #f9f9f9; padding: 20px; border-radius: 10px; border: 1px solid #ddd;">
-            <p><b>1. Elige el método de inicio de sesión:</b></p>
-            <label><input type="radio" name="metodo" value="1" checked> 📱 Código QR</label><br><br>
-            <label><input type="radio" name="metodo" value="2"> 🔢 Código de 8 dígitos</label><br><br>
-            <p><b>2. Si elegiste 8 dígitos, ingresa tu número (código país + número, ej. 525512345678):</b></p>
-            <input type="text" name="numero" placeholder="Ej: 525512345678" style="padding: 10px; width: 100%; box-sizing: border-box; border-radius: 5px; border: 1px solid #ccc;"><br><br>
-            <button type="submit" style="padding: 12px 20px; background: #25D366; color: white; border: none; cursor: pointer; font-size: 16px; border-radius: 5px; width: 100%;">Generar Código</button>
-        </form>
-    </body>
-    </html>
-  `;
-  res.send(html);
-});
-
-app.post("/iniciar", async (req, res) => {
-  const { metodo, numero } = req.body;
-  const numeroLimpio = numero ? String(numero).replace(/[^0-9]/g, "") : "";
-
-  loginMode = metodo === "2" ? "phone" : "qr";
-  loginPhone = numeroLimpio;
-
-  if (botConnected) {
-    return res.send('<h2 style="font-family: Arial; text-align: center; margin-top: 50px;">✅ El bot ya está vinculado y activo.</h2>');
-  }
-
-  if (loginMode === "phone") {
-    if (numeroLimpio.length < 10) {
-      return res.send('<h2 style="font-family: Arial; text-align: center; margin-top: 50px;">❌ Escribe un número válido con código de país.</h2>');
-    }
-
-    requestedPairingPhone = numeroLimpio;
-    currentPairingCode = null;
-
-    try {
-      if (!sock) {
-        await new Promise(resolve => {
-          start("phone", numeroLimpio, htmlRespuesta => {
-            res.send(htmlRespuesta);
-            resolve();
-          });
-        });
-        return;
-      }
-
-      const code = await generatePairingCode();
-      if (code) {
-        const codigoFormat = code.match(/.{1,4}/g)?.join("-") || code;
-        return res.send(`
-          <div style="font-family: Arial; text-align: center; margin-top: 50px;">
-            <h2>🔢 Tu código de vinculación es:</h2>
-            <h1 style="font-size: 48px; letter-spacing: 5px; color: #25D366; background: #eee; display: inline-block; padding: 10px 20px; border-radius: 10px;">${codigoFormat}</h1>
-            <p>Abre WhatsApp en tu teléfono, ve a <b>Dispositivos Vinculados &gt; Vincular con número de teléfono</b>, e ingresa este código.</p>
-          </div>
-        `);
-      }
-
-      return res.send('<h2 style="font-family: Arial; text-align: center; margin-top: 50px;">⏳ WhatsApp está iniciando. Espera unos segundos y vuelve a generar el código.</h2>');
-    } catch (error) {
-      console.error("❌ Error en inicio por número:", error?.message || error);
-      return res.send('<h2 style="font-family: Arial; text-align: center; margin-top: 50px;">❌ No se pudo generar el código. Revisa el log de Render.</h2>');
-    }
-  }
-
-  if (sock) {
-    if (currentQR) {
-      const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(currentQR)}`;
-      return res.send(`
-        <div style="font-family: Arial; text-align: center; margin-top: 50px;">
-          <h2>📱 Escanea este código QR</h2>
-          <img src="${qrUrl}" alt="QR Code" style="border: 1px solid #ccc; border-radius: 10px; padding: 10px;" />
-          <p>Abre WhatsApp &gt; Dispositivos Vinculados &gt; Vincular un dispositivo.</p>
-        </div>
-      `);
-    }
-    return res.send('<h2 style="font-family: Arial; text-align: center; margin-top: 50px;">⏳ WhatsApp está iniciando. Vuelve a intentarlo en unos segundos.</h2>');
-  }
-
-  return await new Promise(resolve => {
-    start("qr", "", htmlRespuesta => {
-      res.send(htmlRespuesta);
-      resolve();
-    });
-  });
+app.get("/", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.sendFile(path.join(__dirname, "../public/panel.html"));
 });
 
 app.listen(Number(PORT), "0.0.0.0", () => console.log(`🌐 Panel listo en puerto ${PORT}`));
