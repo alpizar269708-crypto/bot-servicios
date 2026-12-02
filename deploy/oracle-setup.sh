@@ -71,8 +71,7 @@ if [[ ! -d "$APP_DIR/.git" ]]; then
 fi
 
 if [[ ! -f "$ENV_FILE" ]]; then
-  PANEL_PASSWORD="$(openssl rand -hex 32)"
-  printf 'PORT=3107\nPANEL_PASSWORD=%s\n' "$PANEL_PASSWORD" > "$ENV_FILE"
+  printf 'PORT=3107\n' > "$ENV_FILE"
   chown root:"$SERVICE_USER" "$ENV_FILE"
   chmod 640 "$ENV_FILE"
 else
@@ -130,13 +129,8 @@ systemctl enable bot-servicios
 
 echo
 echo "Instalación base lista. El servicio NO se ha iniciado todavía."
-echo "Siguiente: copia tu archivo .env a $ENV_FILE y conserva PORT=3107 y PANEL_PASSWORD."
-echo "Edita: sudo nano $ENV_FILE"
+echo "Siguiente: incorpora las variables de tu .env a $ENV_FILE y conserva PORT=3107."
 echo "Luego: sudo systemctl start bot-servicios"
-echo "Panel: http://IP_PUBLICA_DE_ORACLE:3107 (protegido con usuario cualquiera y PANEL_PASSWORD)."
+echo "Panel público de vinculación: http://IP_PUBLICA_DE_ORACLE:3107 (sin inicio de sesión)."
 echo "Abre TCP 3107 en la regla de entrada de Oracle y en UFW si está activo."
-if grep -q '^PANEL_PASSWORD=' "$ENV_FILE"; then
-  echo "PANEL_PASSWORD generado (guárdalo ahora):"
-  grep '^PANEL_PASSWORD=' "$ENV_FILE"
-fi
 echo "Instala la clave privada correspondiente como secreto ORACLE_SSH_KEY en GitHub."

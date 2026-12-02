@@ -90,27 +90,7 @@ const botSentMessageIds = new Set();
 const app = express();
 app.use(express.urlencoded({ extended: true }));
 const PORT = process.env.PORT || 3000;
-const PANEL_PASSWORD = process.env.PANEL_PASSWORD || "";
-
-// El panel controla una sesión de WhatsApp: siempre exige autenticación.
-app.use((req, res, next) => {
-  if (req.path === "/health") return next();
-  if (!PANEL_PASSWORD) return res.status(503).send("Falta configurar PANEL_PASSWORD.");
-  const match = String(req.headers.authorization || "").match(/^Basic\s+(.+)$/i);
-  if (!match) {
-    res.set("WWW-Authenticate", 'Basic realm="Bot Servicios", charset="UTF-8"');
-    return res.status(401).send("Autenticación requerida.");
-  }
-  let supplied = "";
-  try { supplied = Buffer.from(match[1], "base64").toString("utf8").split(":").slice(1).join(":"); } catch {}
-  const expectedBuffer = Buffer.from(PANEL_PASSWORD);
-  const suppliedBuffer = Buffer.from(supplied);
-  if (expectedBuffer.length !== suppliedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, suppliedBuffer)) {
-    res.set("WWW-Authenticate", 'Basic realm="Bot Servicios", charset="UTF-8"');
-    return res.status(401).send("Credenciales incorrectas.");
-  }
-  next();
-});
+// Panel público de vinculación: no requiere usuario ni contraseña.
 
 function panelStatus() {
   return {

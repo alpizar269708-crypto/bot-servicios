@@ -52,7 +52,6 @@ Variables opcionales:
 - `MULTIPLIER_250` (por defecto `1`)
 - `COMMAND_PREFIX` (por defecto `!`)
 - `PORT` (Oracle: `3107`)
-- `PANEL_PASSWORD` (obligatoria para abrir el panel)
 
 **Nunca subas `.env`, contraseñas, claves privadas ni archivos de sesión a GitHub.**
 
@@ -64,7 +63,7 @@ El panel web permite vincular por:
 
 El estado de conexión se actualiza automáticamente. El QR se genera localmente en el servidor; no se envía a servicios externos de generación de QR.
 
-El panel y sus endpoints requieren autenticación HTTP Basic mediante `PANEL_PASSWORD`. El endpoint `/health` permanece disponible para comprobaciones internas.
+El panel de vinculación y sus endpoints son públicos: no solicitan usuario ni contraseña. El endpoint `/health` permanece disponible para comprobaciones internas.
 
 ## Oracle Cloud: instalación inicial
 
@@ -72,7 +71,7 @@ Repositorio: https://github.com/alpizar269708-crypto/bot-servicios
 
 1. Crea una clave SSH Ed25519 en tu PC y registra su clave pública en el usuario `botdeploy` al ejecutar `deploy/oracle-setup.sh`.
 2. Ejecuta el script de instalación inicial como root en una VM Ubuntu 22.04/24.04. Instala Node.js 20, prepara el usuario y directorio independientes, crea el servicio systemd y configura el puerto `3107`.
-3. Copia el archivo local de variables a `/etc/bot-servicios.env`. Conserva el `PANEL_PASSWORD` que genera el instalador y añade las variables del bot. El archivo debe pertenecer a root y tener permisos `640`.
+3. Copia las variables del bot a `/etc/bot-servicios.env` y conserva `PORT=3107`. No se requiere `PANEL_PASSWORD`. El archivo debe pertenecer a root y tener permisos `640`.
 4. Agrega los secretos de GitHub Actions descritos abajo.
 5. Inicia el servicio con `sudo systemctl enable --now bot-servicios`.
 
@@ -97,7 +96,7 @@ Cada despliegue actualiza el checkout de `main`, instala dependencias de producc
 - Puerto HTTP de la aplicación: **3107/TCP**.
 - Escucha en `0.0.0.0`.
 - Abre TCP 3107 en la regla de entrada de Oracle y en UFW si está activo.
-- No publiques el panel sin contraseña. Para uso público, coloca HTTPS delante del panel (proxy inverso con certificado TLS); Basic Auth sobre HTTP no cifra las credenciales.
+- El panel es público y no pide contraseña. Protege el acceso de red al puerto y no compartas el QR ni el código de vinculación; cualquiera que pueda abrir el panel puede solicitar un intento de vinculación.
 - Mantén el acceso SSH restringido y no compartas la clave privada.
 
 ## Menú de bultos, precios y cuenta temporal
