@@ -80,6 +80,7 @@ let currentQR = null;
 let currentPairingCode = null;
 let requestedPairingPhone = null;
 let pairingInProgress = false;
+let manualSessionReset = false;
 let botConnected = false;
 let reconnectTimer = null;
 let authState = null;
@@ -113,6 +114,7 @@ app.get("/status", async (req, res) => {
 
 app.get("/pairing", async (req, res) => {
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  if (manualSessionReset) return res.status(409).json({ ok: false, error: "Espera a que termine la limpieza de sesión." });
   if (botConnected) return res.json({ ok: true, connected: true });
 
   const localPhone = cleanPhone(req.query.phone);
@@ -142,8 +144,48 @@ app.get("/pairing", async (req, res) => {
   }
 });
 
+app.post("/session/reset", async (req, res) => {
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  if (manualSessionReset) return res.status(409).json({ ok: false, error: "Ya hay una limpieza de sesión en curso." });
+  // Evita que sitios externos disparen la acción desde el navegador.
+  const origin = req.get("origin");
+  if (!origin || new URL(origin).host !== req.get("host")) {
+    return res.status(403).json({ ok: false, error: "Solicitud no permitida." });
+  }
+  manualSessionReset = true;
+  try {
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+    const previousSocket = sock;
+    sock = null;
+    starting = false;
+    botConnected = false;
+    currentQR = null;
+    currentPairingCode = null;
+    requestedPairingPhone = null;
+    pairingInProgress = false;
+
+    if (previousSocket) {
+      try {
+        await previousSocket.logout();
+      } catch (error) {
+        console.warn("⚠️ WhatsApp no confirmó el cierre remoto; se limpiarán las credenciales locales:", error?.message || error);
+      }
+    }
+    await resetWhatsAppAuth();
+    console.log("🔒 Sesión cerrada desde el panel. El bot queda listo para una nueva vinculación.");
+    return res.json({ ok: true, message: "Sesión cerrada y credenciales eliminadas. Ya puedes vincular otra cuenta." });
+  } catch (error) {
+    console.error("❌ No se pudo limpiar la sesión de WhatsApp:", error?.message || error);
+    return res.status(500).json({ ok: false, error: "No se pudo completar la limpieza de la sesión." });
+  } finally {
+    manualSessionReset = false;
+  }
+});
+
 app.get("/qr", async (req, res) => {
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  if (manualSessionReset) return res.status(409).json({ ok: false, error: "Espera a que termine la limpieza de sesión." });
   if (botConnected) return res.json({ ok: true, connected: true });
 
   try {
@@ -6307,6 +6349,12 @@ async function start(mode = "qr", phone = "", onCodeReady = null) {
         starting = false;
         botConnected = false;
         sock = null;
+        if (manualSessionReset) {
+          currentQR = null;
+          currentPairingCode = null;
+          requestedPairingPhone = null;
+          return;
+        }
 
         const code = update.lastDisconnect?.error?.output?.statusCode;
         console.log(`⚠️ WhatsApp desconectado (código ${code ?? "desconocido"}). Se reintentará.`);
