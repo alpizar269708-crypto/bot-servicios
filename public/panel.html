@@ -48,7 +48,7 @@
     <h2>Conectar dispositivo</h2><p class="sub">Selecciona una opción para comenzar.</p>
     <div class="tabs"><button class="tab active" data-tab="qr">▦ Código QR</button><button class="tab" data-tab="phone">⌗ Número de teléfono</button></div>
     <div class="view active" id="view-qr"><div class="qrbox" id="qrbox"><div class="placeholder"><div class="symbol">▦</div><b>Tu código QR aparecerá aquí</b><p class="hint">Pulsa el botón para iniciar la vinculación.</p></div></div><button class="btn" id="qrButton">Generar código QR</button><p class="hint">Escanéalo desde WhatsApp → Dispositivos vinculados → Vincular un dispositivo.</p></div>
-    <div class="view" id="view-phone"><label for="phone">Número de WhatsApp con código de país</label><input class="phone" id="phone" inputmode="numeric" autocomplete="tel" placeholder="Ej. 5215512345678"><button class="btn" id="pairButton">Generar código de vinculación</button><div id="codebox"></div><p class="hint">En WhatsApp, selecciona Dispositivos vinculados → Vincular con número de teléfono.</p></div>
+    <div class="view" id="view-phone"><label for="phone">Número de celular mexicano (10 dígitos)</label><input class="phone" id="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" pattern="[0-9]{10}" placeholder="Ej. 5512345678"><p class="hint">No escribas +52 ni +52 1. El sistema agregará el prefijo automáticamente.</p><button class="btn" id="pairButton">Generar código de vinculación</button><div id="codebox"></div><p class="hint">En WhatsApp, selecciona Dispositivos vinculados → Vincular con número de teléfono.</p></div>
     <div class="status" id="status"><span class="dot" id="dot"></span><span id="statusText">Esperando que elijas un método de vinculación.</span></div>
   </section>
 </main>
@@ -80,8 +80,9 @@
     finally { $("qrButton").disabled = false; }
   });
   $("pairButton").addEventListener("click", async () => {
-    const phone = $("phone").value.replace(/\D/g,"");
-    if (phone.length < 10) { setStatus("Escribe el número completo con código de país."); $("phone").focus(); return; }
+    const phone = $("phone").value.replace(/\D/g,"").slice(0,10);
+    $("phone").value = phone;
+    if (phone.length !== 10) { setStatus("Escribe los 10 dígitos del celular mexicano."); $("phone").focus(); return; }
     $("pairButton").disabled = true;
     $("codebox").innerHTML = '<p class="hint">Solicitando código…</p>';
     try {
