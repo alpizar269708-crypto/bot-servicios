@@ -21,12 +21,38 @@ if [[ "$DEPLOY_PUBLIC_KEY" != ssh-ed25519\ * && "$DEPLOY_PUBLIC_KEY" != ssh-rsa\
   exit 1
 fi
 
-export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y ca-certificates curl git openssh-server openssl
-if ! command -v node >/dev/null 2>&1 || [[ "$(node -p 'Number(process.versions.node.split(".")[0])')" -lt 20 ]]; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-  apt-get install -y nodejs
+# Detectar el gestor de paquetes: Oracle Linux/RHEL usa dnf o yum;
+# Ubuntu/Debian usa apt-get.
+if command -v dnf >/dev/null 2>&1; then
+  PKG_MANAGER=dnf
+elif command -v yum >/dev/null 2>&1; then
+  PKG_MANAGER=yum
+elif command -v apt-get >/dev/null 2>&1; then
+  PKG_MANAGER=apt-get
+else
+  echo "No se encontró dnf, yum ni apt-get. Sistema no compatible."
+  exit 1
+fi
+
+if [[ "$PKG_MANAGER" == "apt-get" ]]; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y ca-certificates curl git openssh-server openssl
+  if ! command -v node >/dev/null 2>&1 || [[ "$(node -p 'Number(process.versions.node.split(".")[0])')" -lt 20 ]]; then
+    curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+    apt-get install -y nodejs
+  fi
+else
+  "$PKG_MANAGER" install -y ca-certificates curl git openssh-server openssl
+  if ! command -v node >/dev/null 2>&1 || [[ "$(node -p 'Number(process.versions.node.split(".")[0])')" -lt 20 ]]; then
+    curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
+    "$PKG_MANAGER" install -y nodejs
+  fi
+fi
+
+if ! command -v systemctl >/dev/null 2>&1; then
+  echo "Este sistema no tiene systemd; no se puede instalar el servicio."
+  exit 1
 fi
 
 if ! id "$SERVICE_USER" >/dev/null 2>&1; then
