@@ -397,7 +397,9 @@ function numberWordToInt(text) {
     cinco: 5, quinto: 5,
     seis: 6, sexto: 6,
     siete: 7, septimo: 7,
-    ocho: 8, octavo: 8,    nueve: 9, noveno: 9,    diez: 10, decimo: 10
+    ocho: 8, octavo: 8,
+    nueve: 9, noveno: 9,
+    diez: 10, decimo: 10
   };
   return numbers[w] || null;
 }
@@ -795,8 +797,10 @@ function ownerPhoneCandidates(jid, msg = null) {
   return candidates;
 }
 
-async function isOwnerAnywhere(jid, msg = null) {  if (!OWNER_PHONE) return false;
-  return [...ownerPhoneCandidates(jid, msg)].some(phone => normalizeMxPhone(phone) === OWNER_PHONE);}
+async function isOwnerAnywhere(jid, msg = null) {
+  if (!OWNER_PHONE) return false;
+  return [...ownerPhoneCandidates(jid, msg)].some(phone => normalizeMxPhone(phone) === OWNER_PHONE);
+}
 
 async function serviceWelcomeText(folio) {
   return (
@@ -1193,9 +1197,11 @@ async function handleServiceUserMessage(msg, serviceUser) {
     await clearPendingAction(jid);
 
     await send(jid,
-      "✅ *NOMBRE ACTUALIZADO*\n\n" +      "📱 " + formatTel(current.phone) + "\n" +
+      "✅ *NOMBRE ACTUALIZADO*\n\n" +
+      "📱 " + formatTel(current.phone) + "\n" +
       "👤 Antes: *" + (current.name || current.folio || "Usuario") + "*\n" +
-      "👤 Ahora: *" + newName + "*"    );
+      "👤 Ahora: *" + newName + "*"
+    );
     return true;
   }
 
@@ -1591,10 +1597,12 @@ async function handleServiceUserMessage(msg, serviceUser) {
     await sendServiceGroupNotice(
       "🗑️ *SERVICIO ELIMINADO*\n" +
       "👤 " + result.service.personName + "\n" +
-      "💵 " + money(result.service.amount) + "\n" +      serviceUserLabel(serviceUser)
+      "💵 " + money(result.service.amount) + "\n" +
+      serviceUserLabel(serviceUser)
     );
     return true;
   }
+
   // También acepta "Nombre del servicio 35" como alta directa.
   // Evita que artículos como "La" se confundan con abreviaturas de pago.
   if (/\s+\$?\d+(?:[.,]\d{1,2})?$/.test(text.trim())) {
@@ -1989,11 +1997,13 @@ async function useMongoAuth() {
 
 async function isActivatedChat(jid) {
   if (!jid || !jid.endsWith("@g.us")) return false;
-  const { activation } = await collections();  const doc = await activation.findOne({ _id: "active" });
+  const { activation } = await collections();
+  const doc = await activation.findOne({ _id: "active" });
   return !!doc && doc.jid === jid;
 }
 
-async function activateChat(jid) {  if (!jid || !jid.endsWith("@g.us")) {
+async function activateChat(jid) {
+  if (!jid || !jid.endsWith("@g.us")) {
     return { ok: false, reason: "group_only" };
   }
 
@@ -2388,11 +2398,13 @@ async function reconcileTransfers() {
     }, {
       sort: { createdAt: 1 }
     });
+
     if (!service) continue;
 
     await c.services.updateOne(
       { _id: service._id },
-      {        $set: {
+      {
+        $set: {
           status: "transfer",
           transferId: transfer._id
         }
@@ -2785,13 +2797,15 @@ async function transferServices(name, serviceIds, jid) {
 
 async function paymentNameMatches(name) {
   const c = await collections();
-  const query = norm(name).trim();  if (!query) return [];
+  const query = norm(name).trim();
+  if (!query) return [];
 
   const people = await c.people.find({}).sort({ normalizedName: 1 }).limit(500).toArray();
   const queryWords = query.split(/\s+/).filter(Boolean);
   const candidates = [];
 
-  for (const p of people) {    const normalized = norm(p.normalizedName || p.name).trim();
+  for (const p of people) {
+    const normalized = norm(p.normalizedName || p.name).trim();
     if (!normalized) continue;
 
     const pending = await c.services.findOne({ personId: p._id, status: "pending" });
@@ -3183,14 +3197,16 @@ async function handleListap(jid, fullText, catalog = "main") {
     response += "\n⚠️ Líneas omitidas: " + parsed.invalid.length + "\n" +
       parsed.invalid.slice(0, 8).map(x => "Línea " + x.line + ": " + x.text.slice(0, 90)).join("\n");
     if (parsed.invalid.length > 8) response += "\n…y " + (parsed.invalid.length - 8) + " más.";
-  }  await send(jid, response);
+  }
+  await send(jid, response);
 }
 
 async function showProductList(jid, catalog = "main") {
   const products = productCollection(catalog);
   const rows = await products.find({}).sort({ code: 1 }).limit(5000).toArray();
   const title = catalog === "celia" ? "🌾 *LISTA DE CELIA*" : "🌾 *LISTA COMPLETA DE PRODUCTOS*";
-  if (!rows.length) {    await send(jid, title + "\n\nLa lista está vacía. Agrega productos con *" + (catalog === "celia" ? "listap celiat" : "listap") + "*.");
+  if (!rows.length) {
+    await send(jid, title + "\n\nLa lista está vacía. Agrega productos con *" + (catalog === "celia" ? "listap celiat" : "listap") + "*.");
     return;
   }
   const lines = rows.map((p, i) => (i + 1) + ". 🌾 *" + p.code + "*\n   " + p.description + "\n   *" + money(Number(p.price || 0)) + "*");
@@ -3581,7 +3597,8 @@ function unwrapWhatsAppMessage(message) {
 async function handleMessage(msg) {
   // No procesar mensajes enviados por el propio bot.
   // Los mensajes escritos manualmente por el usuario desde ese mismo
-  // número NO están en este Set y sí se procesan.  if (msg.key?.id && botSentMessageIds.has(msg.key.id)) return;
+  // número NO están en este Set y sí se procesan.
+  if (msg.key?.id && botSentMessageIds.has(msg.key.id)) return;
 
   const jid = msg.key.remoteJid;
   if (!jid) return;
@@ -3589,7 +3606,8 @@ async function handleMessage(msg) {
 
   const isPrivateChat = !jid.endsWith("@g.us");
 
-  const contentMessage = unwrapWhatsAppMessage(msg.message);  const text =
+  const contentMessage = unwrapWhatsAppMessage(msg.message);
+  const text =
     contentMessage.conversation || contentMessage.extendedTextMessage?.text ||
     contentMessage.imageMessage?.caption ||
     contentMessage.videoMessage?.caption ||
@@ -3979,7 +3997,8 @@ async function handleMessage(msg) {
         if (pending.rows.length === 1) {
           const result = await payServices(pending.person.name, [pending.rows[0]._id], serviceUser || null);
           if (!result.ok) {
-            await send(jid, "ℹ️ Esa deuda ya no está pendiente.");            return;
+            await send(jid, "ℹ️ Esa deuda ya no está pendiente.");
+            return;
           }
 
           await send(jid,
@@ -3988,7 +4007,8 @@ async function handleMessage(msg) {
             "💵 " + money(result.total) +
             (result.count > 1 ? "\n🧾 " + result.count + " servicios" : "")
           );
-          return;        }
+          return;
+        }
 
         await savePendingAction(jid, {
           type: "pay_select",
@@ -4377,7 +4397,8 @@ async function handleMessage(msg) {
         "4. Verporta — muestra las portabilidades pendientes\n" +
         "5. Portafin número — finaliza una portabilidad de la lista\n" +
         "6. Guardartelmasivo + lista\n" +
-        "7. Vertodos\n" +        "8. Eliminartel número | nombre | teléfono"
+        "7. Vertodos\n" +
+        "8. Eliminartel número | nombre | teléfono"
       );
       return;
     }
@@ -4387,7 +4408,8 @@ async function handleMessage(msg) {
       if (!result.ok) {
         await send(jid, "❌ Usa: Guardartel nombre 10dígitos 2dígitos(opcional)");
         return;
-      }      await send(jid,
+      }
+      await send(jid,
         "✅ *TELÉFONO GUARDADO*\n" +
         "👤 " + result.doc.name + "\n" +
         "📱 " + formatTel(result.doc.phone) +
@@ -4775,7 +4797,8 @@ async function handleMessage(msg) {
 
     await send(jid,
       "💵 *TODO PAGADO*\n\n" +
-      "✅ Se marcaron como pagados todos los deudores.\n" +      "👥 Deudores liquidados: *" + results.length + "*\n" +
+      "✅ Se marcaron como pagados todos los deudores.\n" +
+      "👥 Deudores liquidados: *" + results.length + "*\n" +
       "💰 Total liquidado: *" + money(total) + "*\n\n" +
       "🧹 La lista de deudores quedó vacía."
     );
@@ -4786,7 +4809,8 @@ async function handleMessage(msg) {
     const { services } = await collections();
 
     // Los deudores son históricos: sobreviven al corte y a las cuentas nuevas.
-    // recuperardeudores SOLO los muestra/recupera en la lista; no crea servicios    // nuevos y no modifica el total, transferencias, retiros ni el corte actual.
+    // recuperardeudores SOLO los muestra/recupera en la lista; no crea servicios
+    // nuevos y no modifica el total, transferencias, retiros ni el corte actual.
     const rows = await services.find({
       status: "pending",
       personName: { $not: /^retiro$/i }
@@ -5174,7 +5198,8 @@ async function handleMessage(msg) {
 
     await send(jid,
       "🗑️ *SERVICIO ELIMINADO*\n" +
-      "👤 " + result.service.personName + "\n" +      "💵 " + money(result.service.amount)
+      "👤 " + result.service.personName + "\n" +
+      "💵 " + money(result.service.amount)
     );
     return;
   }
@@ -5186,7 +5211,8 @@ async function handleMessage(msg) {
     }
 
     await send(jid,
-      "📱 *MENÚ DE TELÉFONOS Y USUARIOS*\n\n" +      "• *vertel* — muestra todos los usuarios y sus teléfonos.\n" +
+      "📱 *MENÚ DE TELÉFONOS Y USUARIOS*\n\n" +
+      "• *vertel* — muestra todos los usuarios y sus teléfonos.\n" +
       "• *vertel Leo* — busca por nombre, aunque escribas solo una parte.\n" +
       "• *verusuarios* — muestra los usuarios numerados.\n" +
       "• *listapagos1* — pagos registrados por el usuario #1.\n" +
@@ -5572,7 +5598,8 @@ async function handleMessage(msg) {
       rows = rows.filter(x => sameLocalDate(x.createdAt, requestedDate));
     }
 
-    if (!rows.length) {      await send(jid, "ℹ️ *" + pending.person.name + "* no tiene esa deuda pendiente.");
+    if (!rows.length) {
+      await send(jid, "ℹ️ *" + pending.person.name + "* no tiene esa deuda pendiente.");
       return;
     }
 
@@ -5585,7 +5612,8 @@ async function handleMessage(msg) {
 
       await send(jid,
         "✅ *PAGO REGISTRADO*\n" +
-        "👤 " + result.person.name + "\n" +        "💵 " + money(result.total) +
+        "👤 " + result.person.name + "\n" +
+        "💵 " + money(result.total) +
         (result.count > 1 ? "\n🧾 " + result.count + " servicios" : "")
       );
       return;
@@ -5970,7 +5998,8 @@ async function handleMessage(msg) {
 
     for (const user of activeUsersForAudit) {
       const { payments: auditPayments, services: auditServices } = await collections();
-      const [userServices, userPayments] = await Promise.all([        auditServices.find({ "recordedBy.phone": user.phone })
+      const [userServices, userPayments] = await Promise.all([
+        auditServices.find({ "recordedBy.phone": user.phone })
           .sort({ createdAt: 1 })
           .toArray(),
         auditPayments.find({ "recordedBy.phone": user.phone })
@@ -5984,7 +6013,8 @@ async function handleMessage(msg) {
 
       const label = String(user.name || user.folio || "Usuario").trim();
 
-      const serviceBody = userServices.length        ? userServices.map((x, i) =>
+      const serviceBody = userServices.length
+        ? userServices.map((x, i) =>
             (i + 1) + ". 👤 *" + x.personName + "*\n" +
             "💵 " + money(x.amount) + "\n" +
             "📅 " + (auditDate(x.createdAt) || "Sin fecha")
@@ -6368,7 +6398,8 @@ async function start(mode = "qr", phone = "", onCodeReady = null) {
   await mongo.connect();
   db = mongo.db(DB_NAME);
   await mongoose.connect(MONGO_URI);
-  authState = await useMongoDBAuthState("sesion");  await ensureIndexes();
+  authState = await useMongoDBAuthState("sesion");
+  await ensureIndexes();
   await ensureAccount();
   logger.info("MongoDB conectado.");
 
