@@ -4823,7 +4823,8 @@ async function handleMessage(msg) {
         })
       ).join("\n");
 
-      return (i + 1) + ". 👤 *" + g.name + "*\n" + details;
+      return (i + 1) + ". 👤 *" + g.name + "*\n" + details +
+        (g.rows.length > 1 ? "\n\n💰 *Total " + g.name + ": " + money(g.total) + "*" : "");
     }).join("\n\n");
 
     await send(jid,
@@ -6077,8 +6078,7 @@ async function handleMessage(msg) {
           })
         ).join("\n");
 
-        return (i + 1) + ". 👤 *" + g.name + "*\n" + details + "\n" +
-          (g.rows.length > 1 ? "\n💰 *Total " + g.name + ": " + money(g.total) + "*" : "");
+        return (i + 1) + ". 👤 *" + g.name + "*\n" + details;
       }).join("\n\n");
 
       await send(jid,
