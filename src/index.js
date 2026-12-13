@@ -397,8 +397,7 @@ function numberWordToInt(text) {
     cinco: 5, quinto: 5,
     seis: 6, sexto: 6,
     siete: 7, septimo: 7,
-    ocho: 8, octavo: 8,    nueve: 9, noveno: 9,
-    diez: 10, decimo: 10
+    ocho: 8, octavo: 8,    nueve: 9, noveno: 9,    diez: 10, decimo: 10
   };
   return numbers[w] || null;
 }
@@ -797,8 +796,7 @@ function ownerPhoneCandidates(jid, msg = null) {
 }
 
 async function isOwnerAnywhere(jid, msg = null) {  if (!OWNER_PHONE) return false;
-  return [...ownerPhoneCandidates(jid, msg)].some(phone => normalizeMxPhone(phone) === OWNER_PHONE);
-}
+  return [...ownerPhoneCandidates(jid, msg)].some(phone => normalizeMxPhone(phone) === OWNER_PHONE);}
 
 async function serviceWelcomeText(folio) {
   return (
@@ -1197,8 +1195,7 @@ async function handleServiceUserMessage(msg, serviceUser) {
     await send(jid,
       "✅ *NOMBRE ACTUALIZADO*\n\n" +      "📱 " + formatTel(current.phone) + "\n" +
       "👤 Antes: *" + (current.name || current.folio || "Usuario") + "*\n" +
-      "👤 Ahora: *" + newName + "*"
-    );
+      "👤 Ahora: *" + newName + "*"    );
     return true;
   }
 
@@ -1598,7 +1595,6 @@ async function handleServiceUserMessage(msg, serviceUser) {
     );
     return true;
   }
-
   // También acepta "Nombre del servicio 35" como alta directa.
   // Evita que artículos como "La" se confundan con abreviaturas de pago.
   if (/\s+\$?\d+(?:[.,]\d{1,2})?$/.test(text.trim())) {
@@ -1997,8 +1993,7 @@ async function isActivatedChat(jid) {
   return !!doc && doc.jid === jid;
 }
 
-async function activateChat(jid) {
-  if (!jid || !jid.endsWith("@g.us")) {
+async function activateChat(jid) {  if (!jid || !jid.endsWith("@g.us")) {
     return { ok: false, reason: "group_only" };
   }
 
@@ -2397,8 +2392,7 @@ async function reconcileTransfers() {
 
     await c.services.updateOne(
       { _id: service._id },
-      {
-        $set: {
+      {        $set: {
           status: "transfer",
           transferId: transfer._id
         }
@@ -2797,8 +2791,7 @@ async function paymentNameMatches(name) {
   const queryWords = query.split(/\s+/).filter(Boolean);
   const candidates = [];
 
-  for (const p of people) {
-    const normalized = norm(p.normalizedName || p.name).trim();
+  for (const p of people) {    const normalized = norm(p.normalizedName || p.name).trim();
     if (!normalized) continue;
 
     const pending = await c.services.findOne({ personId: p._id, status: "pending" });
@@ -3197,8 +3190,7 @@ async function showProductList(jid, catalog = "main") {
   const products = productCollection(catalog);
   const rows = await products.find({}).sort({ code: 1 }).limit(5000).toArray();
   const title = catalog === "celia" ? "🌾 *LISTA DE CELIA*" : "🌾 *LISTA COMPLETA DE PRODUCTOS*";
-  if (!rows.length) {
-    await send(jid, title + "\n\nLa lista está vacía. Agrega productos con *" + (catalog === "celia" ? "listap celiat" : "listap") + "*.");
+  if (!rows.length) {    await send(jid, title + "\n\nLa lista está vacía. Agrega productos con *" + (catalog === "celia" ? "listap celiat" : "listap") + "*.");
     return;
   }
   const lines = rows.map((p, i) => (i + 1) + ". 🌾 *" + p.code + "*\n   " + p.description + "\n   *" + money(Number(p.price || 0)) + "*");
@@ -3597,8 +3589,7 @@ async function handleMessage(msg) {
 
   const isPrivateChat = !jid.endsWith("@g.us");
 
-  const contentMessage = unwrapWhatsAppMessage(msg.message);
-  const text =
+  const contentMessage = unwrapWhatsAppMessage(msg.message);  const text =
     contentMessage.conversation || contentMessage.extendedTextMessage?.text ||
     contentMessage.imageMessage?.caption ||
     contentMessage.videoMessage?.caption ||
@@ -3997,8 +3988,7 @@ async function handleMessage(msg) {
             "💵 " + money(result.total) +
             (result.count > 1 ? "\n🧾 " + result.count + " servicios" : "")
           );
-          return;
-        }
+          return;        }
 
         await savePendingAction(jid, {
           type: "pay_select",
@@ -4397,8 +4387,7 @@ async function handleMessage(msg) {
       if (!result.ok) {
         await send(jid, "❌ Usa: Guardartel nombre 10dígitos 2dígitos(opcional)");
         return;
-      }
-      await send(jid,
+      }      await send(jid,
         "✅ *TELÉFONO GUARDADO*\n" +
         "👤 " + result.doc.name + "\n" +
         "📱 " + formatTel(result.doc.phone) +
@@ -4797,8 +4786,7 @@ async function handleMessage(msg) {
     const { services } = await collections();
 
     // Los deudores son históricos: sobreviven al corte y a las cuentas nuevas.
-    // recuperardeudores SOLO los muestra/recupera en la lista; no crea servicios
-    // nuevos y no modifica el total, transferencias, retiros ni el corte actual.
+    // recuperardeudores SOLO los muestra/recupera en la lista; no crea servicios    // nuevos y no modifica el total, transferencias, retiros ni el corte actual.
     const rows = await services.find({
       status: "pending",
       personName: { $not: /^retiro$/i }
@@ -5197,8 +5185,7 @@ async function handleMessage(msg) {
     }
 
     await send(jid,
-      "📱 *MENÚ DE TELÉFONOS Y USUARIOS*\n\n" +
-      "• *vertel* — muestra todos los usuarios y sus teléfonos.\n" +
+      "📱 *MENÚ DE TELÉFONOS Y USUARIOS*\n\n" +      "• *vertel* — muestra todos los usuarios y sus teléfonos.\n" +
       "• *vertel Leo* — busca por nombre, aunque escribas solo una parte.\n" +
       "• *verusuarios* — muestra los usuarios numerados.\n" +
       "• *listapagos1* — pagos registrados por el usuario #1.\n" +
@@ -5597,8 +5584,7 @@ async function handleMessage(msg) {
 
       await send(jid,
         "✅ *PAGO REGISTRADO*\n" +
-        "👤 " + result.person.name + "\n" +
-        "💵 " + money(result.total) +
+        "👤 " + result.person.name + "\n" +        "💵 " + money(result.total) +
         (result.count > 1 ? "\n🧾 " + result.count + " servicios" : "")
       );
       return;
@@ -5997,8 +5983,7 @@ async function handleMessage(msg) {
 
       const label = String(user.name || user.folio || "Usuario").trim();
 
-      const serviceBody = userServices.length
-        ? userServices.map((x, i) =>
+      const serviceBody = userServices.length        ? userServices.map((x, i) =>
             (i + 1) + ". 👤 *" + x.personName + "*\n" +
             "💵 " + money(x.amount) + "\n" +
             "📅 " + (auditDate(x.createdAt) || "Sin fecha")
@@ -6092,7 +6077,8 @@ async function handleMessage(msg) {
           })
         ).join("\n");
 
-        return (i + 1) + ". 👤 *" + g.name + "*\n" + details +\n          (g.rows.length > 1 ? "\n💰 *Total " + g.name + ": " + money(g.total) + "*" : "");
+        return (i + 1) + ". 👤 *" + g.name + "*\n" + details + "\n" +
+          (g.rows.length > 1 ? "\n💰 *Total " + g.name + ": " + money(g.total) + "*" : "");
       }).join("\n\n");
 
       await send(jid,
