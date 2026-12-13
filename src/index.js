@@ -6380,6 +6380,14 @@ async function start(mode = "qr", phone = "", onCodeReady = null) {
     sock.ev.on("messages.upsert", async event => {
       for (const msg of event.messages) {
         try {
+          // Baileys puede emitir el eco de un mensaje propio antes de que
+          // send() registre su ID en botSentMessageIds. Esperamos brevemente
+          // para que ese registro ocurra y no se procese la respuesta del bot
+          // como si fuera un nuevo servicio. Los mensajes manuales propios
+          // siguen pasando si su ID no está en el Set.
+          if (msg.key?.fromMe && msg.key?.id) {
+            await new Promise(resolve => setTimeout(resolve, 1200));
+          }
           await handleMessage(msg);
         } catch (error) {
           console.error("❌ Error procesando mensaje:", error?.message || error);
