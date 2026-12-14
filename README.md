@@ -27,7 +27,7 @@ Se acepta importe antes o después del nombre:
 - `Juan 250`
 - `!250 Juan`
 
-Para registrar un servicio y cobrarlo como efectivo en una sola operación, escribe el nombre primero, después el importe y al final `P`, `pag`, `paga`, `pago` o `pagado`:
+Para registrar un servicio y cobrarlo como efectivo en una sola operación, escribe el nombre primero, después el importe y al final `P`, `pag`, `paga`, `pagado`, `pág`, `pago` o `pagar`:
 
 - `Juan Pérez 300 P`
 
