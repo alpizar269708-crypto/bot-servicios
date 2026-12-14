@@ -27,7 +27,13 @@ Se acepta importe antes o después del nombre:
 - `Juan 250`
 - `!250 Juan`
 
-Se normalizan acentos, mayúsculas y espacios para tolerar dictado y pequeñas variaciones. Las transferencias se guardan, pero no entran en la suma de servicios. Los deudores permanecen guardados hasta que se registra su pago.
+Para registrar un servicio y cobrarlo como efectivo en una sola operación, escribe el nombre primero, después el importe y al final `P`, `pag`, `paga`, `pago` o `pagado`:
+
+- `Juan Pérez 300 P`
+
+El bot crea el servicio, lo marca como pagado y registra el movimiento de efectivo enlazado a ese servicio. Si no se escribe el comando de pago, el servicio permanece pendiente. Este atajo no registra transferencias.
+
+Los importes se manejan en pesos enteros, sin centavos. Se normalizan acentos, mayúsculas y espacios para tolerar dictado y pequeñas variaciones. Las transferencias se guardan por su flujo específico y no entran en la suma de efectivo. Los deudores permanecen guardados hasta que se registra su pago.
 
 ## Corregir un pago registrado por error
 
