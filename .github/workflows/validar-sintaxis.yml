@@ -18,6 +18,8 @@ jobs:
           node-version: 20
       - name: Instalar dependencias
         run: npm install --no-audit --no-fund
+      - name: Probar comandos de caja y validación de entrada
+        run: npm test
       - name: Revisar sintaxis JavaScript
         run: |
           node --check src/index.js
