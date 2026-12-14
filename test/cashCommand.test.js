@@ -5,7 +5,8 @@ const assert = require("node:assert/strict");
 const {
   isPaymentWord,
   parseImmediateCashServiceText,
-  isMalformedCashServiceText
+  isMalformedCashServiceText,
+  formatCashServiceConfirmation
 } = require("../src/cashCommand");
 
 test("acepta todas las variantes de cobro en efectivo al final", () => {
@@ -42,4 +43,16 @@ test("identifica formatos de alta mal escritos para no ejecutar otro cobro por a
   assert.equal(isMalformedCashServiceText("Juan 300 P extra"), true);
   assert.equal(isMalformedCashServiceText("Juan Pérez 300 P"), false);
   assert.equal(isMalformedCashServiceText("Pagar Juan 300"), false);
+});
+
+test("el acuse de servicio pagado conserva los saltos de línea exactos", () => {
+  assert.equal(
+    formatCashServiceConfirmation("Juan Pérez", 300),
+    "*✅ SERVICIO REGISTRADO*\n\n" +
+    "👤 Cliente: Juan Pérez\n\n" +
+    "💰 Importe del servicio: $300\n\n" +
+    "*💵 PAGADO*\n\n" +
+    "💰 Efectivo recibido: $300\n\n" +
+    "✅ Servicio y pago registrados correctamente"
+  );
 });
