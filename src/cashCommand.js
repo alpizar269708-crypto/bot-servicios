@@ -75,7 +75,7 @@ function isMalformedCashServiceText(text, prefix = "!") {
   if (paymentIndexes[0] === 0) return false;
 
   const hasAmount = words.some(word =>
-    /^\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(word)
+    /^\$?\d[\d,.]*$/.test(word)
   );
   if (!hasAmount) return false;
 
