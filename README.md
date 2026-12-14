@@ -111,7 +111,7 @@ Cada despliegue actualiza el checkout de `main`, instala dependencias de producc
 - `menutel`: teléfonos y usuarios.
 - `menubultos`: lista de productos, consulta de precios y cuenta temporal.
 - En mensaje privado, cualquier usuario puede usar `listap` para guardar productos. Envía una línea por producto con formato `CODIGO Descripción $Precio`, por ejemplo:
-  `BC25K Becerra Crecimiento 25 Kilos $245.00`
+  `BC25K Becerra Crecimiento 25 Kilos $245`
   `CAGO25K Caballo el 7 leguas Golden 25 Kilos $305.00`
   Si se repite un código, se actualiza su descripción y precio.
 - `precio CC25K` o `precio becerra crece`: busca por código o descripción y tolera coincidencias aproximadas.
