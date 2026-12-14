@@ -23,7 +23,7 @@ test("record 3 meses programa tres avisos mensuales a la misma hora de Ciudad de
   assert.equal(result.schedule.unit, "months");
   assert.equal(result.schedule.interval, 1);
   assert.equal(result.nextAt.toISOString(), "2027-01-14T16:35:00.000Z");
-  assert.match(formatRecordSchedule(result.schedule, result.remaining), /durante 3 aviso/);
+  assert.match(formatRecordSchedule(result.schedule, result.remaining), /cada mes.*3 avisos pendientes/);
 });
 
 test("record cada 24 permite el día 24 de cada mes", () => {
