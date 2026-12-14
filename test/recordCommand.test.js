@@ -6,7 +6,8 @@ const {
   parseRecordCommand,
   nextRecordOccurrence,
   formatRecordDate,
-  formatRecordSchedule
+  formatRecordSchedule,
+  recordHelpText
 } = require("../src/recordCommand");
 
 const utc = value => new Date(value);
@@ -85,4 +86,24 @@ test("rechaza periodos ambiguos, cero, ausencia de dos puntos y mensajes vacíos
   assert.equal(parseRecordCommand("record cada 32: pagar").type, "invalid");
   assert.equal(parseRecordCommand("record 3 meses recarga Miguel").type, "invalid");
   assert.equal(parseRecordCommand("record 3 meses: ").type, "invalid");
+});
+
+
+test("la frecuencia se presenta con texto natural y contador pendiente", () => {
+  assert.equal(
+    formatRecordSchedule({ mode: "interval", interval: 1, unit: "months" }, 3),
+    "cada mes · 3 avisos pendientes"
+  );
+  assert.equal(
+    formatRecordSchedule({ mode: "interval", interval: 1, unit: "weeks" }, 1),
+    "cada semana · 1 aviso pendiente"
+  );
+});
+
+test("la ayuda de recordatorios incluye ejemplos y controles legibles", () => {
+  const help = recordHelpText();
+  assert.match(help, /TU AGENDA, SIN OLVIDOS/);
+  assert.match(help, /record cada 24: pagar recibo/);
+  assert.match(help, /record pausar 2/);
+  assert.match(help, /Hora de Ciudad de México/);
 });
