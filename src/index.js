@@ -3442,7 +3442,7 @@ function parseProductLines(raw) {
     if (!match) { invalid.push({ line: i + 1, text: line }); continue; }
     const code = normalizeProductCode(match[1]);
     const description = match[2].replace(/\s+/g, " ").trim();
-    const price = Number(match[3].replace(/,/g, ""));
+    const price = Math.round(Number(match[3].replace(/,/g, "")));
     if (!code || !description || !Number.isFinite(price) || price < 0) { invalid.push({ line: i + 1, text: line }); continue; }
     rows.push({ code, description, price, updatedAt: new Date() });
   }
@@ -3458,7 +3458,7 @@ async function handleListap(jid, fullText, catalog = "main") {
   const products = productCollection(catalog);
   if (!payload) {
     const count = await products.countDocuments({});
-    await send(jid, (catalog === "celia" ? "🌾 *LISTA DE CELIA*" : "🌾 *LISTA DE PRODUCTOS*") + "\nProductos guardados: *" + count + "*\n\nEnvía *" + (catalog === "celia" ? "listap celiat" : "listap") + "* y debajo una línea por producto:\nCODIGO Descripción del producto $Precio\n\nEjemplo:\nBC25K Becerra Crecimiento 25 Kilos $245.00");
+    await send(jid, (catalog === "celia" ? "🌾 *LISTA DE CELIA*" : "🌾 *LISTA DE PRODUCTOS*") + "\nProductos guardados: *" + count + "*\n\nEnvía *" + (catalog === "celia" ? "listap celiat" : "listap") + "* y debajo una línea por producto:\nCODIGO Descripción del producto $Precio\n\nEjemplo:\nBC25K Becerra Crecimiento 25 Kilos $245");
     return;
   }
   const parsed = parseProductLines(payload);
@@ -3583,7 +3583,7 @@ function bulkAccountSummary(session) {
   const grouped = new Map();
   for (const item of session.items) {
     const quantity = Math.max(1, Number(item.quantity || 1));
-    const unitPrice = Number(item.unitPrice ?? item.price ?? 0);
+    const unitPrice = Math.round(Number(item.unitPrice ?? item.price ?? 0));
     const key = norm(item.code) + "|" + norm(item.description) + "|" + unitPrice;
     if (!grouped.has(key)) {
       grouped.set(key, { description: item.description, unitPrice, quantity: 0, total: 0 });
@@ -6156,7 +6156,7 @@ async function handleMessage(msg) {
         }
       const quotedAmountMatch = quoted.match(/^\s*💵\s*\$?\s*([\d,]+(?:\.\d{1,2})?)\s*$/im);
       const quotedAmount = quotedAmountMatch
-        ? Number(quotedAmountMatch[1].replace(/,/g, ""))
+        ? Math.round(Number(quotedAmountMatch[1].replace(/,/g, "")))
         : NaN;
 
       if (quotedName && Number.isFinite(quotedAmount) && quotedAmount > 0) {
