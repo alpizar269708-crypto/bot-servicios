@@ -61,7 +61,8 @@ const mongoose = require("mongoose");
 const {
   isPaymentWord,
   parseImmediateCashServiceText,
-  isMalformedCashServiceText
+  isMalformedCashServiceText,
+  formatCashServiceConfirmation
 } = require("./cashCommand");
 
 const MONGO_URI = process.env.MONGO_URI;
@@ -2926,9 +2927,7 @@ async function registerAndPayCashService(name, amount, jid, recordedBy = null, m
           return { ok: true, alreadyProcessed: true };
         }
 
-        if (isNewRecord) {
-          await c.services.deleteOne({ _id: service._id, status: "pending" });
-        }
+        await c.services.deleteOne({ _id: service._id, status: "pending" });
         return { ok: false, reason: "payment_failed" };
       }
 
@@ -2950,10 +2949,10 @@ async function registerAndPayCashService(name, amount, jid, recordedBy = null, m
         serviceIds: service._id,
         sourceMessageKey
       });
-      await c.services.updateOne(
-        { _id: service._id },
-        { $set: { status: "pending" }, $unset: { paidAt: "" } }
-      );
+      // El servicio y el pago se confirman juntos desde el punto de vista del usuario.
+      // Si no existe el pago, quitamos el servicio incompleto para que un reintento
+      // no deje una deuda fantasma ni duplique el registro.
+      await c.services.deleteOne({ _id: service._id, status: "pending" });
       throw error;
     }
   };
@@ -6004,19 +6003,7 @@ async function handleMessage(msg) {
         return;
       }
 
-      await send(jid, [
-        "*✅ SERVICIO REGISTRADO*",
-        "",
-        "👤 Cliente: " + result.person.name,
-        "",
-        "💰 Importe del servicio: " + money(result.amount),
-        "",
-        "*💵 PAGADO*",
-        "",
-        "💰 Efectivo recibido: " + money(result.amount),
-        "",
-        "✅ Servicio y pago registrados correctamente"
-      ].join("\\n"));
+      await send(jid, formatCashServiceConfirmation(result.person.name, result.amount));
       return;
     }
 
