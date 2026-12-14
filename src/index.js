@@ -700,7 +700,7 @@ function quotedServiceName(text) {
   }
 
   // Mensajes del propio bot, por ejemplo: "👤 Kevin".
-  const botName = t.match(/^\s*👤\s*(?:Usuario\s*:\s*)?(.+?)\s*$/im);
+  const botName = t.match(/^\s*👤\s*(?:(?:Usuario|Cliente)\s*:\s*)?(.+?)\s*$/im);
   if (botName) {
     const name = botName[1].replace(/[*_]/g, "").trim();
     return /[\p{L}]/u.test(name) ? name : "";
@@ -5302,7 +5302,10 @@ async function handleMessage(msg) {
     let name = typedName;
     if (!name && quoted) {
       // Primero intenta interpretar el mensaje de confirmación del pago.
-      if (/PAGO\s+REGISTRADO/i.test(quoted)) {
+      if (
+        /PAGO\s+REGISTRADO/i.test(quoted) ||
+        (/SERVICIO\s+REGISTRADO/i.test(quoted) && /\bPAGADO\b/i.test(quoted))
+      ) {
         name = quotedServiceName(quoted);
       } else {
         // También admite responder "errorp" a cualquier mensaje que mencione
@@ -5319,8 +5322,14 @@ async function handleMessage(msg) {
     }
 
     let expectedAmount = null;
-    if (quoted && /PAGO\s+REGISTRADO/i.test(quoted)) {
-      const amountLine = quoted.match(/^\s*💵\s*\$?([\d,]+(?:\.\d{1,2})?)\s*$/im);
+    if (
+      quoted &&
+      (
+        /PAGO\s+REGISTRADO/i.test(quoted) ||
+        (/SERVICIO\s+REGISTRADO/i.test(quoted) && /\bPAGADO\b/i.test(quoted))
+      )
+    ) {
+      const amountLine = quoted.match(/^\s*(?:💵\s*|💰\s*Efectivo recibido:\s*)\$?([\d,]+(?:\.\d{1,2})?)\s*$/im);
       if (amountLine) expectedAmount = parseAmount(amountLine[1]);
     }
 
