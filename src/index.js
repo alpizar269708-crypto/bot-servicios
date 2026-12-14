@@ -3564,7 +3564,7 @@ async function handleListap(jid, fullText, catalog = "main") {
   }
   const parsed = parseProductLines(payload);
   if (!parsed.rows.length) {
-    await send(jid, "❌ No pude reconocer productos. Usa una línea por producto: *BC25K Becerra Crecimiento 25 Kilos $245.00*.");
+    await send(jid, "❌ No pude reconocer productos. Usa una línea por producto: *BC25K Becerra Crecimiento 25 Kilos $245*.");
     return;
   }
   const now = new Date();
@@ -3879,7 +3879,7 @@ function menuBultos() {
     "",
     "• *listap* guarda o actualiza una lista de productos. Usa una línea por producto:",
     "",
-    "  BC25K Becerra Crecimiento 25 Kilos $245.00",
+    "  BC25K Becerra Crecimiento 25 Kilos $245",
     "",
     "• *precio CC25K* busca por código o descripción",
     "",
@@ -3895,7 +3895,7 @@ function menuBultos() {
     "",
     "• *listap celiat* guarda o actualiza la lista de productos de Celia. Usa una línea por producto:",
     "",
-    "  BC25K Becerra Crecimiento 25 Kilos $245.00",
+    "  BC25K Becerra Crecimiento 25 Kilos $245",
     "",
     "• *precio celia CC25K* busca por código o descripción en la lista de Celia",
     "",
