@@ -66,8 +66,13 @@ function isMalformedCashServiceText(text, prefix = "!") {
   const words = raw.split(/\s+/).filter(Boolean);
   if (words.length < 2) return false;
 
+  // Para detectar un comando mal colocado usamos alias explícitos, no
+  // coincidencia difusa: apellidos como "Paz" nunca deben convertirse en "pag".
+  const explicitPaymentAliases = new Set([
+    "p", "pa", "pag", "paga", "pago", "pagado", "pagar"
+  ]);
   const paymentIndexes = words
-    .map((word, index) => isPaymentWord(word) ? index : -1)
+    .map((word, index) => explicitPaymentAliases.has(normalizeWord(word)) ? index : -1)
     .filter(index => index >= 0);
   if (!paymentIndexes.length) return false;
 
