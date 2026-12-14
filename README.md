@@ -112,7 +112,7 @@ Cada despliegue actualiza el checkout de `main`, instala dependencias de producc
 - `menubultos`: lista de productos, consulta de precios y cuenta temporal.
 - En mensaje privado, cualquier usuario puede usar `listap` para guardar productos. Envía una línea por producto con formato `CODIGO Descripción $Precio`, por ejemplo:
   `BC25K Becerra Crecimiento 25 Kilos $245`
-  `CAGO25K Caballo el 7 leguas Golden 25 Kilos $305.00`
+  `CAGO25K Caballo el 7 leguas Golden 25 Kilos $305`
   Si se repite un código, se actualiza su descripción y precio.
 - `precio CC25K` o `precio becerra crece`: busca por código o descripción y tolera coincidencias aproximadas.
 - `cuenta`: abre una cuenta temporal en memoria durante un máximo de 10 minutos. Cada producto consultado agrega una unidad y actualiza el total; si hay varias coincidencias, pide elegir por número, código o descripción.
