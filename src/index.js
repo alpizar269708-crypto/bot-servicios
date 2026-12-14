@@ -3716,6 +3716,7 @@ function menuServicios() {
     "También puedes escribir: Fulano pag",
     "Alta y cobro en efectivo en un solo mensaje:",
     "*Nombre Importe P* — registra el servicio y lo marca pagado.",
+    "Acepta P, pag, paga, pagado, pág, pago o pagar.",
     "Ejemplo: *Juan Pérez 300 P*.",
     "Sin el comando final, el servicio queda pendiente.",
     "",
