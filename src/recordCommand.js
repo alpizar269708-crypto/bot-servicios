@@ -272,38 +272,56 @@ function formatRecordSchedule(schedule, remaining = null) {
   return remaining == null ? cadence : cadence + " · " + remaining + (remaining === 1 ? " aviso pendiente" : " avisos pendientes");
 }
 
+function formatRecordList(rows = []) {
+  if (!rows.length) {
+    return [
+      "Tu agenda está vacía.",
+      "",
+      "Para crear un recordatorio, escribe:",
+      "*record 3 meses: recarga a Miguel*"
+    ].join("\n");
+  }
+
+  return rows.map((record, index) => {
+    const status = record.status === "paused" ? "⏸️ En pausa" : "🟢 Activo";
+    const next = record.nextAt ? formatRecordDate(record.nextAt) : "por definir";
+    const frequency = formatRecordSchedule(record.schedule, record.remaining);
+    return [
+      (index + 1) + ". *" + record.text + "*",
+      "   " + status + " · " + frequency,
+      "   Próximo aviso: " + next
+    ].join("\n");
+  }).join("\n\n");
+}
+
 function recordHelpText() {
   return [
-    "⏰ *TU AGENDA, SIN OLVIDOS*",
-    "━━━━━━━━━━━━━━━━━━",
-    "¡Yo te aviso! Escribe *record*, el tiempo, dos puntos (:) y lo que quieres recordar.",
+    "⏰ *Recordatorios*",
+    "Crea un aviso con *record*, el periodo, dos puntos y la descripción.",
     "",
-    "🌷 *1. DURANTE VARIOS PERIODOS*",
+    "*Repetir durante un tiempo limitado*",
     "Se envía un aviso por periodo y termina automáticamente.",
-    "📝 *record 3 meses: recarga a Miguel*",
-    "📝 *record 4 semanas: llamar al proveedor*",
-    "📝 *record 5 días: revisar pagos*",
+    "*record 3 meses: recarga a Miguel*",
+    "*record 4 semanas: llamar al proveedor*",
+    "*record 5 días: revisar pagos*",
     "",
-    "🔁 *2. REPETIR SIN FECHA DE FIN*",
-    "🗓️ *record cada 24: pagar recibo*",
-    "📆 *record cada lunes: revisar pendientes*",
-    "🔄 *record cada 15 días: revisar inventario*",
-    "🔄 *record cada 2 meses: renovar servicio*",
+    "*Repetir sin fecha de fin*",
+    "*record cada 24: pagar recibo*",
+    "*record cada lunes: revisar pendientes*",
+    "*record cada 15 días: revisar inventario*",
+    "*record cada 2 meses: renovar servicio*",
     "",
-    "📌 *3. SOLO UNA VEZ*",
-    "📝 *record en 3 meses: renovar contrato*",
+    "*Una sola vez*",
+    "*record en 3 meses: renovar contrato*",
     "",
-    "━━━━━━━━━━━━━━━━━━",
-    "🧡 *TUS RECORDATORIOS SE PUEDEN ADMINISTRAR*",
-    "📋 *records* — ver tu agenda",
-    "⏸️ *record pausar 2* — poner en pausa",
-    "▶️ *record reanudar 2* — volver a activarlo",
-    "🗑️ *record cancelar 2* — eliminarlo",
+    "*Administrar*",
+    "*records* — consultar la agenda",
+    "*record pausar 2* — pausar un aviso",
+    "*record reanudar 2* — reanudarlo",
+    "*record cancelar 2* — cancelarlo",
     "",
-    "⏰ Te aviso a la misma hora en que creaste el recordatorio.",
-    "📍 Hora de Ciudad de México.",
-    "",
-    "🔐 Disponible solo para el propietario en su chat privado."
+    "Los avisos se envían a la misma hora en que se creó el recordatorio.",
+    "Horario: Ciudad de México. Solo disponible en el chat privado del propietario."
   ].join("\n");
 }
 
@@ -313,5 +331,6 @@ module.exports = {
   nextRecordOccurrence,
   formatRecordDate,
   formatRecordSchedule,
+  formatRecordList,
   recordHelpText
 };

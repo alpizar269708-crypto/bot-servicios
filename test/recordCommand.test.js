@@ -7,6 +7,7 @@ const {
   nextRecordOccurrence,
   formatRecordDate,
   formatRecordSchedule,
+  formatRecordList,
   recordHelpText
 } = require("../src/recordCommand");
 
@@ -100,10 +101,26 @@ test("la frecuencia se presenta con texto natural y contador pendiente", () => {
   );
 });
 
-test("la ayuda de recordatorios incluye ejemplos y controles legibles", () => {
+test("la ayuda de recordatorios es clara y no usa separadores recargados", () => {
   const help = recordHelpText();
-  assert.match(help, /TU AGENDA, SIN OLVIDOS/);
+  assert.match(help, /Recordatorios/);
   assert.match(help, /record cada 24: pagar recibo/);
   assert.match(help, /record pausar 2/);
-  assert.match(help, /Hora de Ciudad de México/);
+  assert.match(help, /Horario: Ciudad de México/i);
+  assert.doesNotMatch(help, /━━━━━━━━|╭─|╰─/);
+});
+
+test("la agenda presenta cada recordatorio en texto simple y compacto", () => {
+  const message = formatRecordList([{
+    status: "active",
+    text: "recarga a Miguel",
+    schedule: { mode: "interval", interval: 1, unit: "months" },
+    remaining: 2,
+    nextAt: new Date("2027-01-14T16:35:00.000Z")
+  }]);
+
+  assert.match(message, /1\. \*recarga a Miguel\*/);
+  assert.match(message, /🟢 Activo · cada mes · 2 avisos pendientes/);
+  assert.match(message, /Próximo aviso:/);
+  assert.doesNotMatch(message, /━━━━━━━━|╭─|╰─|│/);
 });
