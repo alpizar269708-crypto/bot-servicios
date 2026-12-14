@@ -24,6 +24,7 @@ jobs:
         run: |
           node --check src/index.js
           node --check src/mongoAuth.js
+          node --check src/recordCommand.js
       - name: Revisar instalador Oracle
         run: bash -n deploy/oracle-setup.sh
       - name: Revisar JavaScript del panel

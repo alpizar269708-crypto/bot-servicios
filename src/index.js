@@ -64,6 +64,14 @@ const {
   isMalformedCashServiceText,
   formatCashServiceConfirmation
 } = require("./cashCommand");
+const {
+  RECORD_TIME_ZONE,
+  parseRecordCommand,
+  nextRecordOccurrence,
+  formatRecordDate,
+  formatRecordSchedule,
+  recordHelpText
+} = require("./recordCommand");
 
 const MONGO_URI = process.env.MONGO_URI;
 const DB_NAME = process.env.MONGO_DB_NAME || "bot_servicios";
@@ -97,6 +105,8 @@ const botSentMessageIds = new Set();
 const processedWhatsAppMessageIds = new Set();
 // Serializa las altas por número dentro del proceso para evitar carreras entre mensajes.
 const telPhoneLocks = new Map();
+let reminderSchedulerTimer = null;
+let reminderSchedulerBusy = false;
 
 const app = express();
 app.use(express.urlencoded({ extended: true }));
@@ -752,7 +762,8 @@ async function collections() {
     serviceUsers: db.collection(COLLECTION + "_arem_users"),
     serviceUserBlocks: db.collection(COLLECTION + "_service_user_blocks"),
     products: db.collection(COLLECTION + "_products"),
-    credits: db.collection(COLLECTION + "_credits")
+    credits: db.collection(COLLECTION + "_credits"),
+    records: db.collection(COLLECTION + "_records")
   };
 }
 
@@ -2279,6 +2290,8 @@ async function ensureIndexes() {
   await c.portability.createIndex({ normalizedName: 1 });
   await c.serviceUsers.createIndex({ phone: 1 }, { unique: true });
   await c.cycles.createIndex({ accountNumber: 1 }, { unique: true });
+  await c.records.createIndex({ ownerPhone: 1, status: 1, nextAt: 1 });
+  await c.records.createIndex({ ownerPhone: 1, createdAt: 1 });
 }
 
 async function activeAccount() {
@@ -3806,6 +3819,191 @@ async function handleOpenBulkAccountMessage(jid, text, catalog = "main") {
   return true;
 }
 
+function recordNumberedRows(rows) {
+  if (!rows.length) return "No hay recordatorios guardados.";
+  return rows.map((record, index) => {
+    const status = record.status === "active" ? "ACTIVO"
+      : record.status === "paused" ? "PAUSADO"
+        : record.status === "completed" ? "TERMINADO" : "CANCELADO";
+    const next = record.nextAt ? formatRecordDate(record.nextAt) : "sin próximo aviso";
+    const frequency = formatRecordSchedule(record.schedule, record.remaining);
+    return "*" + (index + 1) + ".* [" + status + "] " + record.text +
+      "\n   " + frequency + "\n   Próximo: " + next;
+  }).join("\n\n");
+}
+
+async function handleRecordCommand(jid, input) {
+  const parsed = parseRecordCommand(input, new Date());
+  const { records } = await collections();
+
+  if (parsed.type === "help" || parsed.type === "invalid") {
+    await send(jid, recordHelpText() + (parsed.type === "invalid" ? "\n\n❌ No reconocí el formato. Revisa los ejemplos." : ""));
+    return;
+  }
+
+  if (parsed.type === "list") {
+    const rows = await records.find({ ownerPhone: OWNER_PHONE })
+      .sort({ createdAt: 1 })
+      .limit(100)
+      .toArray();
+    await send(jid, "⏰ *TUS RECORDATORIOS*\n\n" + recordNumberedRows(rows) +
+      "\n\nUsa *record pausar 2*, *record reanudar 2* o *record cancelar 2*.");
+    return;
+  }
+
+  if (["cancel", "pause", "resume"].includes(parsed.type)) {
+    const rows = await records.find({ ownerPhone: OWNER_PHONE })
+      .sort({ createdAt: 1 })
+      .limit(100)
+      .toArray();
+    const selected = rows[parsed.number - 1];
+    if (!selected) {
+      await send(jid, "❌ No encontré el recordatorio número " + parsed.number + ". Escribe *records* para ver la lista.");
+      return;
+    }
+
+    if (parsed.type === "cancel") {
+      if (!["active", "paused"].includes(selected.status)) {
+        await send(jid, "ℹ️ Ese recordatorio ya no está activo.");
+        return;
+      }
+      await records.updateOne({ _id: selected._id, ownerPhone: OWNER_PHONE, status: { $in: ["active", "paused"] } },
+        { $set: { status: "cancelled", cancelledAt: new Date() }, $unset: { lockAt: "" } });
+      await send(jid, "🗑️ Recordatorio *" + parsed.number + "* cancelado: " + selected.text);
+      return;
+    }
+
+    if (parsed.type === "pause") {
+      if (selected.status !== "active") {
+        await send(jid, "ℹ️ Ese recordatorio no está activo.");
+        return;
+      }
+      await records.updateOne({ _id: selected._id, ownerPhone: OWNER_PHONE, status: "active" },
+        { $set: { status: "paused", pausedAt: new Date() }, $unset: { lockAt: "" } });
+      await send(jid, "⏸️ Recordatorio *" + parsed.number + "* pausado: " + selected.text);
+      return;
+    }
+
+    if (selected.status !== "paused") {
+      await send(jid, "ℹ️ Ese recordatorio no está pausado.");
+      return;
+    }
+    await records.updateOne({ _id: selected._id, ownerPhone: OWNER_PHONE, status: "paused" },
+      { $set: { status: "active", resumedAt: new Date() } });
+    await send(jid, "▶️ Recordatorio *" + parsed.number + "* reanudado. Próximo aviso: " + formatRecordDate(selected.nextAt));
+    return;
+  }
+
+  if (parsed.type === "create") {
+    const document = {
+      ownerPhone: OWNER_PHONE,
+      text: parsed.description,
+      createdAt: parsed.createdAt,
+      timezone: RECORD_TIME_ZONE,
+      schedule: parsed.schedule,
+      remaining: parsed.remaining,
+      sentCount: 0,
+      nextAt: parsed.nextAt,
+      status: "active"
+    };
+    const saved = await records.insertOne(document);
+    await send(jid,
+      "✅ *RECORDATORIO GUARDADO*\n\n" +
+      "📝 " + parsed.description + "\n" +
+      "🔁 " + formatRecordSchedule(parsed.schedule, parsed.remaining) + "\n" +
+      "⏰ Primer aviso: " + formatRecordDate(parsed.nextAt) + "\n" +
+      "🆔 " + String(saved.insertedId).slice(-6).toUpperCase() + "\n\n" +
+      "Te avisaré por este chat privado. Escribe *records* para administrarlo.");
+    return;
+  }
+}
+
+function getOwnerReminderJid() {
+  if (!OWNER_PHONE) return null;
+  return "52" + OWNER_PHONE + "@s.whatsapp.net";
+}
+
+async function processDueReminders() {
+  if (reminderSchedulerBusy || !db || !sock || !botConnected || !OWNER_PHONE) return;
+  reminderSchedulerBusy = true;
+  try {
+    const { records } = await collections();
+    const now = new Date();
+    const staleLock = new Date(now.getTime() - 2 * 60 * 1000);
+    const dueRows = await records.find({
+      ownerPhone: OWNER_PHONE,
+      status: "active",
+      nextAt: { $lte: now },
+      $or: [{ lockAt: { $exists: false } }, { lockAt: null }, { lockAt: { $lt: staleLock } }]
+    }).sort({ nextAt: 1 }).limit(20).toArray();
+
+    for (const reminder of dueRows) {
+      const claimedAt = new Date();
+      const claim = await records.updateOne({
+        _id: reminder._id,
+        ownerPhone: OWNER_PHONE,
+        status: "active",
+        nextAt: reminder.nextAt,
+        $or: [{ lockAt: { $exists: false } }, { lockAt: null }, { lockAt: { $lt: staleLock } }]
+      }, { $set: { lockAt: claimedAt } });
+      if (!claim.modifiedCount) continue;
+
+      try {
+        const destination = getOwnerReminderJid();
+        const sent = await send(destination,
+          "⏰ *RECORDATORIO*\n\n" + reminder.text);
+        if (!sent) throw new Error("WhatsApp no está disponible para enviar el recordatorio.");
+
+        const sentCount = Number(reminder.sentCount || 0) + 1;
+        const isFiniteSeries = Number.isFinite(reminder.remaining);
+        const finished = reminder.schedule?.mode === "once" ||
+          (isFiniteSeries && reminder.remaining <= 1);
+        const nextAt = finished ? null : nextRecordOccurrence(reminder, new Date());
+        const completed = finished || !nextAt;
+        const setFields = {
+          sentCount,
+          lastSentAt: new Date(),
+          lastSentFor: reminder.nextAt,
+          status: completed ? "completed" : "active"
+        };
+        const unsetFields = { lockAt: "" };
+        if (completed) {
+          setFields.completedAt = new Date();
+          unsetFields.nextAt = "";
+          if (isFiniteSeries) unsetFields.remaining = "";
+        } else {
+          setFields.nextAt = nextAt;
+          if (isFiniteSeries) setFields.remaining = reminder.remaining - 1;
+        }
+        await records.updateOne({ _id: reminder._id, lockAt: claimedAt }, {
+          $set: setFields,
+          $unset: unsetFields
+        });
+        console.log("⏰ Recordatorio enviado al propietario:", String(reminder._id));
+      } catch (error) {
+        await records.updateOne({ _id: reminder._id, lockAt: claimedAt }, {
+          $unset: { lockAt: "" },
+          $set: { lastErrorAt: new Date(), lastError: String(error?.message || error).slice(0, 300) }
+        });
+        console.error("⚠️ No se pudo enviar un recordatorio:", error?.message || error);
+      }
+    }
+  } catch (error) {
+    console.error("⚠️ Error en el programador de recordatorios:", error?.message || error);
+  } finally {
+    reminderSchedulerBusy = false;
+  }
+}
+
+function startReminderScheduler() {
+  if (reminderSchedulerTimer) return;
+  reminderSchedulerTimer = setInterval(() => {
+    processDueReminders().catch(error => console.error("⚠️ Error del programador:", error?.message || error));
+  }, 15 * 1000);
+  reminderSchedulerTimer.unref?.();
+  processDueReminders().catch(error => console.error("⚠️ Error inicial del programador:", error?.message || error));
+}
+
 function menuServicios() {
   return [
     "📋 *MENÚ DE SERVICIOS*",
@@ -3870,7 +4068,10 @@ function menu() {
     "Escribe: *menutel*",
     "",
     "3️⃣ *Bultos, precios y cuenta temporal*",
-    "Escribe: *menubultos*"
+    "Escribe: *menubultos*",
+    "",
+    "4️⃣ *Recordatorios (solo propietario)*",
+    "Escribe: *record ayuda* en el chat privado del propietario."
   ].join("\n");
 }
 function menuBultos() {
@@ -4009,8 +4210,18 @@ async function handleMessage(msg) {
 
   if (!text) return;
 
-  // Menús y comandos de bultos.
   const plainText = String(text || "").trim();
+  if (/^(?:!?record(?:\s|$)|records\s*$)/i.test(plainText)) {
+    if (jid.endsWith("@g.us")) return;
+    if (!(await isOwnerDirect(jid, msg))) {
+      await send(jid, "🔒 Los recordatorios solo los puede administrar el propietario desde su chat privado.");
+      return;
+    }
+    await handleRecordCommand(jid, plainText);
+    return;
+  }
+
+  // Menús y comandos de bultos.
   const plainNorm = norm(plainText).replace(/^!/, "").trim();
   if (isPrivateChat && /^(?:menu|ayuda)$/.test(plainNorm)) {
     await send(jid, menu());
@@ -6954,6 +7165,7 @@ async function start(mode = "qr", phone = "", onCodeReady = null) {
   authState = await useMongoDBAuthState("sesion");
   await ensureIndexes();
   await ensureAccount();
+  startReminderScheduler();
   logger.info("MongoDB conectado.");
 
   if (authState.state.creds.me) {

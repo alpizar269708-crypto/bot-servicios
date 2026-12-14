@@ -1,0 +1,88 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  parseRecordCommand,
+  nextRecordOccurrence,
+  formatRecordDate,
+  formatRecordSchedule
+} = require("../src/recordCommand");
+
+const utc = value => new Date(value);
+const local = value => formatRecordDate(value);
+
+test("record 3 meses programa tres avisos mensuales a la misma hora de Ciudad de México", () => {
+  const now = utc("2026-12-14T16:35:00.000Z"); // 10:35 en Ciudad de México
+  const result = parseRecordCommand("record 3 meses: recarga a Miguel", now);
+
+  assert.equal(result.type, "create");
+  assert.equal(result.remaining, 3);
+  assert.equal(result.schedule.mode, "interval");
+  assert.equal(result.schedule.unit, "months");
+  assert.equal(result.schedule.interval, 1);
+  assert.equal(result.nextAt.toISOString(), "2027-01-14T16:35:00.000Z");
+  assert.match(formatRecordSchedule(result.schedule, result.remaining), /durante 3 aviso/);
+});
+
+test("record cada 24 permite el día 24 de cada mes", () => {
+  const now = utc("2026-12-14T16:35:00.000Z");
+  const result = parseRecordCommand("record cada 24: pagar recibo", now);
+
+  assert.equal(result.type, "create");
+  assert.equal(result.schedule.mode, "monthly_day");
+  assert.equal(result.nextAt.toISOString(), "2026-12-24T16:35:00.000Z");
+  assert.match(formatRecordSchedule(result.schedule), /día 24/);
+});
+
+test("record cada lunes calcula el próximo lunes en hora local", () => {
+  const now = utc("2026-12-14T16:35:00.000Z"); // lunes, 10:35
+  const result = parseRecordCommand("record cada lunes: revisar pendientes", now);
+
+  assert.equal(result.type, "create");
+  assert.equal(result.schedule.mode, "weekday");
+  assert.equal(result.nextAt.toISOString(), "2026-12-21T16:35:00.000Z");
+});
+
+test("record cada 15 días conserva el intervalo y la hora", () => {
+  const now = utc("2026-12-14T16:35:00.000Z");
+  const result = parseRecordCommand("record cada 15 días: revisar inventario", now);
+
+  assert.equal(result.schedule.interval, 15);
+  assert.equal(result.nextAt.toISOString(), "2026-12-29T16:35:00.000Z");
+});
+
+test("record en 3 meses crea un único aviso", () => {
+  const now = utc("2026-12-14T16:35:00.000Z");
+  const result = parseRecordCommand("record en 3 meses: renovar contrato", now);
+
+  assert.equal(result.schedule.mode, "once");
+  assert.equal(result.nextAt.toISOString(), "2027-03-14T16:35:00.000Z");
+  assert.equal(nextRecordOccurrence({ createdAt: now, schedule: result.schedule }, result.nextAt), null);
+});
+
+test("el día ancla 31 se ajusta al fin de febrero y vuelve a 31 en marzo", () => {
+  const createdAt = utc("2027-01-31T16:35:00.000Z");
+  const created = parseRecordCommand("record 3 meses: revisar cuenta", createdAt);
+
+  assert.equal(created.nextAt.toISOString(), "2027-02-28T16:35:00.000Z");
+  const next = nextRecordOccurrence(
+    { createdAt, schedule: created.schedule },
+    created.nextAt
+  );
+  assert.equal(next.toISOString(), "2027-03-31T16:35:00.000Z");
+});
+
+test("las operaciones de administración reconocen el número del recordatorio", () => {
+  assert.deepEqual(parseRecordCommand("record cancelar 2"), { type: "cancel", number: 2 });
+  assert.deepEqual(parseRecordCommand("record pausar 3"), { type: "pause", number: 3 });
+  assert.deepEqual(parseRecordCommand("record reanudar 3"), { type: "resume", number: 3 });
+  assert.equal(parseRecordCommand("records").type, "list");
+});
+
+test("rechaza periodos ambiguos, cero, ausencia de dos puntos y mensajes vacíos", () => {
+  assert.equal(parseRecordCommand("record 0 días: revisar").type, "invalid");
+  assert.equal(parseRecordCommand("record cada 32: pagar").type, "invalid");
+  assert.equal(parseRecordCommand("record 3 meses recarga Miguel").type, "invalid");
+  assert.equal(parseRecordCommand("record 3 meses: ").type, "invalid");
+});

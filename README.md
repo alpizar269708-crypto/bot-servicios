@@ -43,6 +43,32 @@ Los importes se manejan en pesos enteros, sin centavos. Se normalizan acentos, m
 
 El pago más reciente de esa persona en la cuenta activa se deshace y los servicios vuelven a quedar pendientes en `deudores`.
 
+
+## Recordatorios personales
+
+El propietario puede crear recordatorios desde su chat privado con el bot. No necesitan signo de admiración: la palabra exacta `record` debe ir al inicio y el tiempo se separa del texto con dos puntos.
+
+Ejemplos:
+
+- `record 3 meses: recarga a Miguel` — envía un aviso cada mes, durante tres meses, y termina automáticamente.
+- `record 4 semanas: llamar al proveedor` — envía un aviso semanal durante cuatro semanas.
+- `record 5 días: revisar pagos` — envía un aviso diario durante cinco días.
+- `record cada 24: pagar recibo` — se repite el día 24 de cada mes, indefinidamente.
+- `record cada lunes: revisar pendientes` — se repite cada lunes.
+- `record cada 15 días: revisar inventario` — se repite cada 15 días.
+- `record en 3 meses: renovar contrato` — envía un único aviso dentro de tres meses.
+
+El aviso se entrega por el chat privado del propietario y conserva la hora local en que se creó, usando la zona horaria `America/Mexico_City`. Los recordatorios se guardan en MongoDB y el programador retoma los avisos pendientes cuando WhatsApp vuelve a conectarse.
+
+Administración:
+
+- `records` — muestra recordatorios y sus números.
+- `record pausar 2` — pausa el número 2.
+- `record reanudar 2` — reactiva el número 2.
+- `record cancelar 2` — cancela el número 2.
+
+Solo el propietario puede crear, listar, pausar, reanudar o cancelar recordatorios, y únicamente desde su chat privado.
+
 ## MongoDB
 
 El bot utiliza MongoDB Atlas para datos operativos y para persistir la sesión/llaves de Baileys. La sesión no depende del disco local de Oracle.
