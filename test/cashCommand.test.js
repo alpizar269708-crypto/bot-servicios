@@ -41,6 +41,8 @@ test("rechaza importes con centavos o separadores de miles ambiguos", () => {
 test("identifica formatos de alta mal escritos para no ejecutar otro cobro por accidente", () => {
   assert.equal(isMalformedCashServiceText("Juan P 300"), true);
   assert.equal(isMalformedCashServiceText("Juan 300 P extra"), true);
+  assert.equal(isMalformedCashServiceText("Juan 300,50 P"), true);
+  assert.equal(isMalformedCashServiceText("Juan 300.50 P"), true);
   assert.equal(isMalformedCashServiceText("Juan Pérez 300 P"), false);
   assert.equal(isMalformedCashServiceText("Pagar Juan 300"), false);
 });
