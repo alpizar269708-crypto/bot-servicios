@@ -295,7 +295,10 @@ function money(n) {
 
 function parseAmount(v) {
   const n = Number(String(v || "").replace(/[$,]/g, ""));
-  return Number.isFinite(n) && n > 0 ? n : null;
+  if (!Number.isFinite(n) || n <= 0) return null;
+  // Toda la contabilidad del bot se maneja en pesos enteros.
+  const whole = Math.round(n);
+  return whole > 0 ? whole : null;
 }
 
 function isDateText(text) {
@@ -368,12 +371,32 @@ function fuzzyPhrase(words, acceptedPhrases) {
 
 function isPaymentWord(word) {
   const w = norm(word);
-  // Los números y artículos/nombres cortos nunca deben interpretarse
-  // por similitud como comandos de pago: "La ley 35" es un servicio.
+  // "P", "pag", "paga", "pago", "pagado" y variantes cercanas
+  // son marcas de cobro en efectivo cuando van DESPUÉS del importe.
   if (!/[a-záéíóúñ]/i.test(w)) return false;
   if (w === "p" || w === "pa") return true;
   if (w.length < 3) return false;
   return fuzzyWord(w, ["pag", "pago", "pagado", "pagar", "paf"], 1);
+}
+
+function parseImmediateCashServiceText(text) {
+  let raw = String(text || "").trim();
+  if (raw.startsWith(PREFIX)) raw = raw.slice(PREFIX.length).trim();
+
+  const words = raw.split(/\s+/).filter(Boolean);
+  if (words.length < 3 || !isPaymentWord(words[words.length - 1])) return null;
+
+  const amountToken = words[words.length - 2];
+  // El importe va inmediatamente antes del comando y solo se aceptan pesos enteros.
+  if (!/^\$?\d[\d,]*$/.test(amountToken)) return null;
+
+  const name = words.slice(0, -2).join(" ").replace(/[,;:]+$/g, "").trim();
+  if (!name || !/[\p{L}]/u.test(name)) return null;
+
+  const amount = parseAmount(amountToken);
+  if (!amount) return null;
+
+  return { name, amount };
 }
 
 function isTransferWord(word) {
@@ -2862,6 +2885,59 @@ async function payServices(name, serviceIds, recordedBy = null) {
   return { ok: true, person: p, total, count: pending.length, services: pending };
 }
 
+async function registerAndPayCashService(name, amount, jid, recordedBy = null) {
+  const account = await ensureAccount();
+  const p = await person(name, jid);
+  const c = await collections();
+  const now = new Date();
+  const value = Math.round(Number(amount));
+
+  if (!Number.isFinite(value) || value <= 0) {
+    return { ok: false, reason: "invalid_amount" };
+  }
+
+  const serviceDoc = {
+    accountNumber: account.number,
+    personId: p._id,
+    personName: p.name,
+    amount: value,
+    status: "pending",
+    createdAt: now
+  };
+
+  if (recordedBy?.phone) {
+    serviceDoc.recordedBy = {
+      phone: recordedBy.phone,
+      name: recordedBy.name || recordedBy.folio || "Usuario",
+      folio: recordedBy.folio || recordedBy.name || "Usuario"
+    };
+  }
+
+  const inserted = await c.services.insertOne(serviceDoc);
+
+  try {
+    // Se cobra únicamente el servicio recién creado. Al pasar por el
+    // flujo central, queda como PAGADO y aparece en efectivo/corte.
+    const result = await payServices(p.name, [inserted.insertedId], recordedBy || null);
+    if (!result.ok) {
+      await c.services.deleteOne({ _id: inserted.insertedId, status: "pending" });
+      return { ok: false, reason: "payment_failed" };
+    }
+    return { ...result, amount: value };
+  } catch (error) {
+    // Si falla el registro del pago, no dejamos un servicio marcado como pagado sin movimiento.
+    await c.payments.deleteMany({
+      accountNumber: account.number,
+      serviceIds: inserted.insertedId
+    });
+    await c.services.updateOne(
+      { _id: inserted.insertedId },
+      { $set: { status: "pending" }, $unset: { paidAt: "" } }
+    );
+    throw error;
+  }
+}
+
 async function pay(name) {
   const account = await ensureAccount();
   const c = await collections();
@@ -3158,7 +3234,7 @@ function parseAdjustList(text) {
   }
 
   const initialDigits = accountMatch[1].replace(/[^0-9]/g, "");
-  const initialAmount = initialDigits ? Number(initialDigits) : 0;
+  const initialAmount = initialDigits ? Math.round(Number(initialDigits)) : 0;
 
   if (!Number.isFinite(initialAmount) || initialAmount < 0) {
     return { ok: false, error: "La cuenta inicial no es válida." };
@@ -3176,7 +3252,7 @@ function parseAdjustList(text) {
       .replace(/^🔄\s*/u, "")
       .trim();
 
-    const amount = Number(m[3].replace(/,/g, ""));
+    const amount = Math.round(Number(m[3].replace(/,/g, "")));
     const tail = m[4] || "";
 
     const transfer = /TRANSFERENCIA/i.test(tail);
@@ -5795,7 +5871,7 @@ async function handleMessage(msg) {
       : "No hay servicios registrados.";
 
     await send(jid,
-      "📋 *CUENTA " + Number(s.account.initialAmount || 0).toLocaleString("es-MX") + "*\n\n" +
+      "📋 *CUENTA " + Math.round(Number(s.account.initialAmount || 0)).toLocaleString("es-MX") + "*\n\n" +
       body
     );
     return;
@@ -5824,6 +5900,45 @@ async function handleMessage(msg) {
   if (command === "pag") {
     let args = text.trim();
     if (args.startsWith(PREFIX)) args = args.slice(PREFIX.length).trim();
+
+    const immediateCashService = parseImmediateCashServiceText(text);
+    if (immediateCashService) {
+      const result = await registerAndPayCashService(
+        immediateCashService.name,
+        immediateCashService.amount,
+        jid,
+        serviceUser || null
+      );
+
+      if (!result.ok) {
+        await send(jid, "❌ No pude registrar y cobrar el servicio. No se confirmó ningún pago.");
+        return;
+      }
+
+      await send(jid,
+        "*✅ SERVICIO REGISTRADO*\n\n" +
+        "👤 Cliente: " + result.person.name + "\n\n" +
+        "💰 Importe del servicio: " + money(result.amount) + "\n\n" +
+        "*💵 PAGADO*\n\n" +
+        "💰 Efectivo recibido: " + money(result.amount) + "\n\n" +
+        "✅ Servicio y pago registrados correctamente"
+      );
+      return;
+    }
+
+    const parsedWords = args.split(/\s+/).filter(Boolean);
+    if (
+      parsedWords.length >= 3 &&
+      !isPaymentWord(parsedWords[0]) &&
+      amountFrom(args) &&
+      parsedWords.slice(0, -1).some(isPaymentWord)
+    ) {
+      await send(jid,
+        "❌ Usa este orden para registrar y cobrar en efectivo: *Nombre Importe P*.\n" +
+        "Ejemplo: *Juan Pérez 300 P*."
+      );
+      return;
+    }
 
     let name = paymentNameFromText(args);
     const requestedAmount = amountFrom(args);
@@ -6357,7 +6472,7 @@ async function handleMessage(msg) {
       : "No hay servicios registrados.";
 
     await send(jid,
-      "📋 *CUENTA " + Number(s.account.initialAmount || 0).toLocaleString("es-MX") + "*\n\n" +
+      "📋 *CUENTA " + Math.round(Number(s.account.initialAmount || 0)).toLocaleString("es-MX") + "*\n\n" +
       serviceBody
     );
 
