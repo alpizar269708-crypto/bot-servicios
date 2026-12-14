@@ -47,7 +47,8 @@ const {
   initAuthCreds,
   BufferJSON,
   proto,
-  Browsers
+  Browsers,
+  generateMessageIDV2
 } = require("@whiskeysockets/baileys");
 const { MongoClient } = require("mongodb");
 const pino = require("pino");
@@ -57,6 +58,11 @@ const crypto = require("crypto");
 const QRCode = require("qrcode");
 const { useMongoDBAuthState } = require("./mongoAuth");
 const mongoose = require("mongoose");
+const {
+  isPaymentWord,
+  parseImmediateCashServiceText,
+  isMalformedCashServiceText
+} = require("./cashCommand");
 
 const MONGO_URI = process.env.MONGO_URI;
 const DB_NAME = process.env.MONGO_DB_NAME || "bot_servicios";
@@ -87,6 +93,7 @@ let authState = null;
 let loginMode = null;
 let loginPhone = "";
 const botSentMessageIds = new Set();
+const processedWhatsAppMessageIds = new Set();
 // Serializa las altas por número dentro del proceso para evitar carreras entre mensajes.
 const telPhoneLocks = new Map();
 
@@ -369,36 +376,6 @@ function fuzzyPhrase(words, acceptedPhrases) {
   });
 }
 
-function isPaymentWord(word) {
-  const w = norm(word);
-  // "P", "pag", "paga", "pago", "pagado" y variantes cercanas
-  // son marcas de cobro en efectivo cuando van DESPUÉS del importe.
-  if (!/[a-záéíóúñ]/i.test(w)) return false;
-  if (w === "p" || w === "pa") return true;
-  if (w.length < 3) return false;
-  return fuzzyWord(w, ["pag", "pago", "pagado", "pagar", "paf"], 1);
-}
-
-function parseImmediateCashServiceText(text) {
-  let raw = String(text || "").trim();
-  if (raw.startsWith(PREFIX)) raw = raw.slice(PREFIX.length).trim();
-
-  const words = raw.split(/\s+/).filter(Boolean);
-  if (words.length < 3 || !isPaymentWord(words[words.length - 1])) return null;
-
-  const amountToken = words[words.length - 2];
-  // El importe va inmediatamente antes del comando y solo se aceptan pesos enteros.
-  if (!/^\$?\d[\d,]*$/.test(amountToken)) return null;
-
-  const name = words.slice(0, -2).join(" ").replace(/[,;:]+$/g, "").trim();
-  if (!name || !/[\p{L}]/u.test(name)) return null;
-
-  const amount = parseAmount(amountToken);
-  if (!amount) return null;
-
-  return { name, amount };
-}
-
 function isTransferWord(word) {
   const w = norm(word);
   // Una sola letra NO debe convertirse por similitud en una transferencia.
@@ -520,6 +497,11 @@ function commandOf(text) {
 
   const first = words[0];
   const joined = words.join(" ");
+
+  // El alta y cobro en efectivo solo se reconoce con el orden:
+  // Nombre + importe entero + comando de pago al final.
+  if (parseImmediateCashServiceText(rawInput, PREFIX)) return "pag";
+  if (isMalformedCashServiceText(rawInput, PREFIX)) return "cash_service_format";
 
   // Crédito de clientes: "credito Ageo 1000".
   if (/^credito$/i.test(first)) return "credito";
@@ -646,7 +628,7 @@ function commandOf(text) {
     return "listaservicios";
   }
 
-  if (words.some(isPaymentWord)) return "pag";
+  if (isPaymentWord(first) || isPaymentWord(words[words.length - 1])) return "pag";
   if (words.some(isTransferWord)) return "transferencia";
 
   if (fuzzyPhrase(words, ["cuenta nueva"]) || fuzzyWord(joined, ["cuentanueva"], 2)) {
@@ -2281,6 +2263,8 @@ async function ensureIndexes() {
   await c.accounts.createIndex({ number: 1 }, { unique: true });
   await c.accounts.createIndex({ active: 1 });
   await c.people.createIndex({ normalizedName: 1 }, { unique: true });  await c.services.createIndex({ accountNumber: 1, status: 1 });  await c.services.createIndex({ personId: 1, status: 1 });
+  await c.services.createIndex({ sourceMessageKey: 1 }, { unique: true, sparse: true });
+  await c.payments.createIndex({ sourceMessageKey: 1 }, { unique: true, sparse: true });
   await c.payments.createIndex({ accountNumber: 1 });
   await c.telRecords.createIndex({ normalizedName: 1 });
   // Índice no único por ahora: pueden existir duplicados históricos que
@@ -2828,7 +2812,7 @@ async function undoTransfer(name) {
   };
 }
 
-async function payServices(name, serviceIds, recordedBy = null) {
+async function payServices(name, serviceIds, recordedBy = null, options = {}) {
   const account = await ensureAccount();
   const c = await collections();
   const p = await c.people.findOne({ normalizedName: norm(name) });
@@ -2870,10 +2854,13 @@ async function payServices(name, serviceIds, recordedBy = null) {
       folio: recordedBy.folio || recordedBy.name || "Usuario"
     };
   }
+  if (options.sourceMessageKey) {
+    paymentDoc.sourceMessageKey = options.sourceMessageKey;
+  }
 
   await c.payments.insertOne(paymentDoc);
 
-  if (recordedBy?.phone) {
+  if (recordedBy?.phone && options.notifyGroup !== false) {
     await sendServiceGroupNotice(
       "💰 *PAGO REGISTRADO*\n" +
       "👤 " + p.name + "\n" +
@@ -2885,15 +2872,97 @@ async function payServices(name, serviceIds, recordedBy = null) {
   return { ok: true, person: p, total, count: pending.length, services: pending };
 }
 
-async function registerAndPayCashService(name, amount, jid, recordedBy = null) {
-  const account = await ensureAccount();
-  const p = await person(name, jid);
-  const c = await collections();
-  const now = new Date();
+async function registerAndPayCashService(name, amount, jid, recordedBy = null, messageId = null) {
   const value = Math.round(Number(amount));
-
-  if (!Number.isFinite(value) || value <= 0) {
+  if (!Number.isSafeInteger(value) || value <= 0) {
     return { ok: false, reason: "invalid_amount" };
+  }
+  if (!messageId) {
+    return { ok: false, reason: "missing_message_id" };
+  }
+
+  const account = await ensureAccount();
+  const c = await collections();
+  const p = await person(name, jid);
+  const sourceMessageKey = String(jid) + ":" + String(messageId);
+
+  const finishOneService = async (service, isNewRecord) => {
+    if (!isNewRecord) {
+      const previousPayment = await c.payments.findOne({
+        sourceMessageKey
+      });
+
+      if (previousPayment) {
+        await c.services.updateOne(
+          { _id: service._id },
+          { $set: { status: "paid", paidAt: previousPayment.createdAt || new Date() } }
+        );
+        return { ok: true, alreadyProcessed: true };
+      }
+
+      if (service.status !== "pending") {
+        await c.services.updateOne(
+          { _id: service._id },
+          { $set: { status: "pending" }, $unset: { paidAt: "" } }
+        );
+      }
+    }
+
+    try {
+      // Se cobra exactamente el servicio vinculado a este mensaje.
+      // La clave única evita que un reintento cree un segundo pago.
+      const result = await payServices(
+        p.name,
+        [service._id],
+        recordedBy || null,
+        { notifyGroup: false, sourceMessageKey }
+      );
+
+      if (!result.ok) {
+        const completedPayment = await c.payments.findOne({ sourceMessageKey });
+        const currentService = await c.services.findOne({ _id: service._id });
+
+        if (completedPayment || currentService?.status === "paid") {
+          return { ok: true, alreadyProcessed: true };
+        }
+
+        if (isNewRecord) {
+          await c.services.deleteOne({ _id: service._id, status: "pending" });
+        }
+        return { ok: false, reason: "payment_failed" };
+      }
+
+      return { ...result, amount: value };
+    } catch (error) {
+      // Si la inserción del pago alcanzó MongoDB pero la respuesta se perdió,
+      // detectamos la clave y no generamos un segundo movimiento.
+      const completedPayment = await c.payments.findOne({ sourceMessageKey });
+      if (completedPayment) {
+        await c.services.updateOne(
+          { _id: service._id },
+          { $set: { status: "paid", paidAt: completedPayment.createdAt || new Date() } }
+        );
+        return { ok: true, alreadyProcessed: true };
+      }
+
+      await c.payments.deleteMany({
+        accountNumber: service.accountNumber,
+        serviceIds: service._id,
+        sourceMessageKey
+      });
+      await c.services.updateOne(
+        { _id: service._id },
+        { $set: { status: "pending" }, $unset: { paidAt: "" } }
+      );
+      throw error;
+    }
+  };
+
+  // Si WhatsApp reenvía el mismo mensaje, reutilizamos el servicio en lugar
+  // de crear otro. Si el proceso se interrumpió antes de cobrarlo, lo recuperamos.
+  const existing = await c.services.findOne({ sourceMessageKey });
+  if (existing) {
+    return finishOneService(existing, false);
   }
 
   const serviceDoc = {
@@ -2902,7 +2971,8 @@ async function registerAndPayCashService(name, amount, jid, recordedBy = null) {
     personName: p.name,
     amount: value,
     status: "pending",
-    createdAt: now
+    createdAt: new Date(),
+    sourceMessageKey
   };
 
   if (recordedBy?.phone) {
@@ -2913,29 +2983,18 @@ async function registerAndPayCashService(name, amount, jid, recordedBy = null) {
     };
   }
 
-  const inserted = await c.services.insertOne(serviceDoc);
-
+  let inserted;
   try {
-    // Se cobra únicamente el servicio recién creado. Al pasar por el
-    // flujo central, queda como PAGADO y aparece en efectivo/corte.
-    const result = await payServices(p.name, [inserted.insertedId], recordedBy || null);
-    if (!result.ok) {
-      await c.services.deleteOne({ _id: inserted.insertedId, status: "pending" });
-      return { ok: false, reason: "payment_failed" };
-    }
-    return { ...result, amount: value };
+    inserted = await c.services.insertOne(serviceDoc);
   } catch (error) {
-    // Si falla el registro del pago, no dejamos un servicio marcado como pagado sin movimiento.
-    await c.payments.deleteMany({
-      accountNumber: account.number,
-      serviceIds: inserted.insertedId
-    });
-    await c.services.updateOne(
-      { _id: inserted.insertedId },
-      { $set: { status: "pending" }, $unset: { paidAt: "" } }
-    );
-    throw error;
+    // Resuelve carreras entre dos entregas del mismo ID de WhatsApp.
+    if (error?.code !== 11000) throw error;
+    const concurrentRecord = await c.services.findOne({ sourceMessageKey });
+    if (!concurrentRecord) throw error;
+    return finishOneService(concurrentRecord, false);
   }
+
+  return finishOneService({ ...serviceDoc, _id: inserted.insertedId }, true);
 }
 
 async function pay(name) {
@@ -3860,19 +3919,24 @@ function menuSecreto() {
 async function send(jid, text) {
   if (!sock) return null;
 
-  const result = await sock.sendMessage(jid, { text });
+  // El ID se registra ANTES de enviar. Así, aunque Baileys emita el eco
+  // inmediatamente, el manejador ya sabe que es un mensaje del bot.
+  const messageId = generateMessageIDV2();
+  botSentMessageIds.add(messageId);
+  setTimeout(() => botSentMessageIds.delete(messageId), 10 * 60 * 1000);
 
-  // Solo ignoramos los mensajes que ESTE BOT acaba de enviar.
-  // Así, si el dueño escribe manualmente desde el mismo número,
-  // ese mensaje sí puede ser procesado.
-  if (result?.key?.id) {
-    botSentMessageIds.add(result.key.id);
-
-    // Evita que el Set crezca indefinidamente.
-    setTimeout(() => botSentMessageIds.delete(result.key.id), 10 * 60 * 1000);
+  try {
+    const result = await sock.sendMessage(jid, { text }, { messageId });
+    if (result?.key?.id && result.key.id !== messageId) {
+      botSentMessageIds.add(result.key.id);
+      setTimeout(() => botSentMessageIds.delete(result.key.id), 10 * 60 * 1000);
+    }
+    return result;
+  } catch (error) {
+    botSentMessageIds.delete(messageId);
+    throw error;
   }
-
-  return result;}
+}
 function unwrapWhatsAppMessage(message) {
   let current = message;
   while (current && (current.ephemeralMessage || current.viewOnceMessage || current.viewOnceMessageV2 || current.documentWithCaptionMessage)) {
@@ -5911,6 +5975,15 @@ async function handleMessage(msg) {
     return;
   }
 
+  if (command === "cash_service_format") {
+    await send(jid,
+      "❌ El orden correcto es: *Nombre Importe P*.\n" +
+      "Ejemplo: *Juan Pérez 300 P*.\n" +
+      "El comando de pago debe ir al final y el importe debe ser entero."
+    );
+    return;
+  }
+
   if (command === "pag") {
     let args = text.trim();
     if (args.startsWith(PREFIX)) args = args.slice(PREFIX.length).trim();
@@ -5921,22 +5994,29 @@ async function handleMessage(msg) {
         immediateCashService.name,
         immediateCashService.amount,
         jid,
-        serviceUser || null
+        serviceUser || null,
+        msg.key?.id || null
       );
 
+      if (result.alreadyProcessed) return;
       if (!result.ok) {
         await send(jid, "❌ No pude registrar y cobrar el servicio. No se confirmó ningún pago.");
         return;
       }
 
-      await send(jid,
-        "*✅ SERVICIO REGISTRADO*\n\n" +
-        "👤 Cliente: " + result.person.name + "\n\n" +
-        "💰 Importe del servicio: " + money(result.amount) + "\n\n" +
-        "*💵 PAGADO*\n\n" +
-        "💰 Efectivo recibido: " + money(result.amount) + "\n\n" +
+      await send(jid, [
+        "*✅ SERVICIO REGISTRADO*",
+        "",
+        "👤 Cliente: " + result.person.name,
+        "",
+        "💰 Importe del servicio: " + money(result.amount),
+        "",
+        "*💵 PAGADO*",
+        "",
+        "💰 Efectivo recibido: " + money(result.amount),
+        "",
         "✅ Servicio y pago registrados correctamente"
-      );
+      ].join("\\n"));
       return;
     }
 
@@ -6801,16 +6881,26 @@ async function start(mode = "qr", phone = "", onCodeReady = null) {
     });
 
     sock.ev.on("messages.upsert", async event => {
+      // "append" contiene mensajes recuperados/sincronizados. No ejecutamos
+      // comandos históricos al reconectar; solo procesamos notificaciones nuevas.
+      if (event.type !== "notify") return;
+
       for (const msg of event.messages) {
         try {
-          // Baileys puede emitir el eco de un mensaje propio antes de que
-          // send() registre su ID en botSentMessageIds. Esperamos brevemente
-          // para que ese registro ocurra y no se procese la respuesta del bot
-          // como si fuera un nuevo servicio. Los mensajes manuales propios
-          // siguen pasando si su ID no está en el Set.
-          if (msg.key?.fromMe && msg.key?.id) {
-            await new Promise(resolve => setTimeout(resolve, 1200));
+          const messageId = msg.key?.id || null;
+
+          // Los IDs propios ya están registrados antes del envío, por lo que
+          // nunca entran al procesador. Los mensajes que el dueño escribe
+          // manualmente desde WhatsApp sí pasan si no están en este Set.
+          if (messageId && botSentMessageIds.has(messageId)) continue;
+
+          // Evita procesar dos veces la misma notificación durante una reconexión.
+          if (messageId && processedWhatsAppMessageIds.has(messageId)) continue;
+          if (messageId) {
+            processedWhatsAppMessageIds.add(messageId);
+            setTimeout(() => processedWhatsAppMessageIds.delete(messageId), 10 * 60 * 1000);
           }
+
           await handleMessage(msg);
         } catch (error) {
           console.error("❌ Error procesando mensaje:", error?.message || error);
