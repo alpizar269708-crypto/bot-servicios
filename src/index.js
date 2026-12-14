@@ -1031,7 +1031,10 @@ async function resolveServiceUserForAudit(name) {
 }
 
 function auditUserArg(parts) {
-  let raw = parts.slice(1).join(" ").trim();  if (raw.startsWith("(") && raw.endsWith(")")) raw = raw.slice(1, -1).trim();
+  let raw = parts.slice(1).join(" ").trim();
+  if (raw.startsWith("(") && raw.endsWith(")")) {
+    raw = raw.slice(1, -1).trim();
+  }
   return raw;
 }
 
@@ -2263,7 +2266,9 @@ async function ensureIndexes() {
   const c = await collections();
   await c.accounts.createIndex({ number: 1 }, { unique: true });
   await c.accounts.createIndex({ active: 1 });
-  await c.people.createIndex({ normalizedName: 1 }, { unique: true });  await c.services.createIndex({ accountNumber: 1, status: 1 });  await c.services.createIndex({ personId: 1, status: 1 });
+  await c.people.createIndex({ normalizedName: 1 }, { unique: true });
+  await c.services.createIndex({ accountNumber: 1, status: 1 });
+  await c.services.createIndex({ personId: 1, status: 1 });
   await c.services.createIndex({ sourceMessageKey: 1 }, { unique: true, sparse: true });
   await c.payments.createIndex({ sourceMessageKey: 1 }, { unique: true, sparse: true });
   await c.payments.createIndex({ accountNumber: 1 });
@@ -2322,7 +2327,8 @@ async function newAccount(initialAmount) {
             withdrawals: previousSummary.withdrawnTotal,
             transfers: previousSummary.transferTotal,
             netTotal: previousSummary.netTotal,
-            pending: previousSummary.pendingTotal,            paid: previousSummary.paidTotal
+            pending: previousSummary.pendingTotal,
+            paid: previousSummary.paidTotal
           }
         }
       }
@@ -2814,8 +2820,12 @@ async function undoTransfer(name) {
 }
 
 async function payServices(name, serviceIds, recordedBy = null, options = {}) {
-  const account = await ensureAccount();
   const c = await collections();
+  const account = options.accountNumber
+    ? await c.accounts.findOne({ number: options.accountNumber, active: true })
+    : await ensureAccount();
+  if (!account) return { ok: false, reason: "account_changed" };
+
   const p = await c.people.findOne({ normalizedName: norm(name) });
 
   if (!p) return { ok: false, reason: "not_found" };
@@ -2888,6 +2898,10 @@ async function registerAndPayCashService(name, amount, jid, recordedBy = null, m
   const sourceMessageKey = String(jid) + ":" + String(messageId);
 
   const finishOneService = async (service, isNewRecord) => {
+    if (Number(service.accountNumber) !== Number(account.number)) {
+      return { ok: false, reason: "account_changed" };
+    }
+
     if (!isNewRecord) {
       const previousPayment = await c.payments.findOne({
         sourceMessageKey
@@ -2916,7 +2930,7 @@ async function registerAndPayCashService(name, amount, jid, recordedBy = null, m
         p.name,
         [service._id],
         recordedBy || null,
-        { notifyGroup: false, sourceMessageKey }
+        { notifyGroup: false, sourceMessageKey, accountNumber: account.number }
       );
 
       if (!result.ok) {
@@ -2952,7 +2966,7 @@ async function registerAndPayCashService(name, amount, jid, recordedBy = null, m
       // El servicio y el pago se confirman juntos desde el punto de vista del usuario.
       // Si no existe el pago, quitamos el servicio incompleto para que un reintento
       // no deje una deuda fantasma ni duplique el registro.
-      await c.services.deleteOne({ _id: service._id, status: "pending" });
+      await c.services.deleteOne({ _id: service._id, sourceMessageKey });
       throw error;
     }
   };
@@ -5226,7 +5240,8 @@ async function handleMessage(msg) {
 
     const results = [];
     for (const g of grouped.values()) {
-      const result = await pay(g.name);      if (result.ok) {
+      const result = await pay(g.name);
+      if (result.ok) {
         results.push("✅ " + g.name + " — " + money(result.total));
       }
     }
@@ -5955,7 +5970,8 @@ async function handleMessage(msg) {
   }
 
   if (command === "pagados") {
-    const account = await ensureAccount();    const { payments } = await collections();
+    const account = await ensureAccount();
+    const { payments } = await collections();
     const rows = await payments.find({ accountNumber: account.number })
       .sort({ createdAt: 1 }).toArray();
 
@@ -5987,7 +6003,7 @@ async function handleMessage(msg) {
     let args = text.trim();
     if (args.startsWith(PREFIX)) args = args.slice(PREFIX.length).trim();
 
-    const immediateCashService = parseImmediateCashServiceText(text);
+    const immediateCashService = parseImmediateCashServiceText(text, PREFIX);
     if (immediateCashService) {
       const result = await registerAndPayCashService(
         immediateCashService.name,
