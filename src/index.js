@@ -4269,7 +4269,7 @@ async function handleMessage(msg) {
       await clearPendingAction(jid);
       const continuation = pendingAction.continuation || null;
 
-      if (continuation.type === "portability") {
+      if (continuation?.type === "portability") {
         const { portability } = await collections();
         await portability.deleteOne({ _id: continuation.portabilityId });
 
@@ -4286,7 +4286,7 @@ async function handleMessage(msg) {
         return;
       }
 
-      if (continuation.type === "bulk") {
+      if (continuation?.type === "bulk") {
         const batch = await processTelRecordsBatch(
           continuation.remainingRecords || [],
           jid,
