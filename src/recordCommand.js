@@ -269,38 +269,41 @@ function formatRecordSchedule(schedule, remaining = null) {
   const cadence = schedule?.interval === 1
     ? (schedule?.unit === "months" ? "cada mes" : schedule?.unit === "weeks" ? "cada semana" : "cada día")
     : "cada " + schedule.interval + " " + unitLabel;
-  return remaining == null ? cadence : cadence + " durante " + remaining + " aviso(s)";
+  return remaining == null ? cadence : cadence + " · " + remaining + (remaining === 1 ? " aviso pendiente" : " avisos pendientes");
 }
 
 function recordHelpText() {
   return [
-    "⏰ *RECORDATORIOS*",
+    "⏰ *TU AGENDA, SIN OLVIDOS*",
+    "━━━━━━━━━━━━━━━━━━",
+    "¡Yo te aviso! Escribe *record*, el tiempo, dos puntos (:) y lo que quieres recordar.",
     "",
-    "Crea un recordatorio escribiendo *record* al inicio y separa el tiempo del mensaje con dos puntos (:).",
+    "🌷 *1. DURANTE VARIOS PERIODOS*",
+    "Se envía un aviso por periodo y termina automáticamente.",
+    "📝 *record 3 meses: recarga a Miguel*",
+    "📝 *record 4 semanas: llamar al proveedor*",
+    "📝 *record 5 días: revisar pagos*",
     "",
-    "📅 *Por duración* — se repite una vez por periodo y termina solo:",
-    "record 3 meses: recarga a Miguel",
-    "record 4 semanas: llamar al proveedor",
-    "record 5 días: revisar pagos",
+    "🔁 *2. REPETIR SIN FECHA DE FIN*",
+    "🗓️ *record cada 24: pagar recibo*",
+    "📆 *record cada lunes: revisar pendientes*",
+    "🔄 *record cada 15 días: revisar inventario*",
+    "🔄 *record cada 2 meses: renovar servicio*",
     "",
-    "🔁 *Repetición indefinida*:",
-    "record cada 24: pagar recibo",
-    "record cada lunes: revisar pendientes",
-    "record cada 15 días: revisar inventario",
-    "record cada 2 meses: renovar servicio",
+    "📌 *3. SOLO UNA VEZ*",
+    "📝 *record en 3 meses: renovar contrato*",
     "",
-    "📌 *Una sola vez*:",
-    "record en 3 meses: renovar contrato",
+    "━━━━━━━━━━━━━━━━━━",
+    "🧡 *TUS RECORDATORIOS SE PUEDEN ADMINISTRAR*",
+    "📋 *records* — ver tu agenda",
+    "⏸️ *record pausar 2* — poner en pausa",
+    "▶️ *record reanudar 2* — volver a activarlo",
+    "🗑️ *record cancelar 2* — eliminarlo",
     "",
-    "El aviso llegará a este chat privado, a la misma hora a la que creaste el recordatorio. Zona horaria: Ciudad de México.",
+    "⏰ Te aviso a la misma hora en que creaste el recordatorio.",
+    "📍 Hora de Ciudad de México.",
     "",
-    "*Administración:*",
-    "records — ver recordatorios",
-    "record pausar 2 — pausar el número 2",
-    "record reanudar 2 — reanudarlo",
-    "record cancelar 2 — cancelarlo",
-    "",
-    "Solo el propietario puede usar estos comandos."
+    "🔐 Disponible solo para el propietario en su chat privado."
   ].join("\n");
 }
 

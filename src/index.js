@@ -3820,15 +3820,26 @@ async function handleOpenBulkAccountMessage(jid, text, catalog = "main") {
 }
 
 function recordNumberedRows(rows) {
-  if (!rows.length) return "No hay recordatorios guardados.";
+  if (!rows.length) {
+    return [
+      "🌱 *Todavía no tienes recordatorios pendientes.*",
+      "",
+      "Cuando quieras crear uno, envía algo como:",
+      "*record 3 meses: recarga a Miguel*"
+    ].join("\n");
+  }
+
   return rows.map((record, index) => {
-    const status = record.status === "active" ? "ACTIVO"
-      : record.status === "paused" ? "PAUSADO"
-        : record.status === "completed" ? "TERMINADO" : "CANCELADO";
-    const next = record.nextAt ? formatRecordDate(record.nextAt) : "sin próximo aviso";
+    const status = record.status === "active" ? "🟢 *EN MARCHA*" : "⏸️ *EN PAUSA*";
+    const next = record.nextAt ? formatRecordDate(record.nextAt) : "por definir";
     const frequency = formatRecordSchedule(record.schedule, record.remaining);
-    return "*" + (index + 1) + ".* [" + status + "] " + record.text +
-      "\n   " + frequency + "\n   Próximo: " + next;
+    return [
+      "╭─ *" + (index + 1) + ". " + status + "*",
+      "│ 📝 " + record.text,
+      "│ 🔁 " + frequency,
+      "│ 🗓️ Próximo aviso: " + next,
+      "╰────────────────"
+    ].join("\n");
   }).join("\n\n");
 }
 
@@ -3842,17 +3853,31 @@ async function handleRecordCommand(jid, input) {
   }
 
   if (parsed.type === "list") {
-    const rows = await records.find({ ownerPhone: OWNER_PHONE })
+    const rows = await records.find({ ownerPhone: OWNER_PHONE, status: { $in: ["active", "paused"] } })
       .sort({ createdAt: 1 })
       .limit(100)
       .toArray();
-    await send(jid, "⏰ *TUS RECORDATORIOS*\n\n" + recordNumberedRows(rows) +
-      "\n\nUsa *record pausar 2*, *record reanudar 2* o *record cancelar 2*.");
+    const activeCount = rows.filter(row => row.status === "active").length;
+    const pausedCount = rows.length - activeCount;
+    await send(jid, [
+      "⏰ *TU AGENDA DE RECORDATORIOS*",
+      "━━━━━━━━━━━━━━━━━━",
+      "🟢 En marcha: *" + activeCount + "*   ⏸️ En pausa: *" + pausedCount + "*",
+      "",
+      recordNumberedRows(rows),
+      "",
+      "💡 *PARA ADMINISTRAR*",
+      "• *record pausar 2*",
+      "• *record reanudar 2*",
+      "• *record cancelar 2*",
+      "",
+      "Los números corresponden a esta lista."
+    ].join("\n"));
     return;
   }
 
   if (["cancel", "pause", "resume"].includes(parsed.type)) {
-    const rows = await records.find({ ownerPhone: OWNER_PHONE })
+    const rows = await records.find({ ownerPhone: OWNER_PHONE, status: { $in: ["active", "paused"] } })
       .sort({ createdAt: 1 })
       .limit(100)
       .toArray();
@@ -3869,7 +3894,7 @@ async function handleRecordCommand(jid, input) {
       }
       await records.updateOne({ _id: selected._id, ownerPhone: OWNER_PHONE, status: { $in: ["active", "paused"] } },
         { $set: { status: "cancelled", cancelledAt: new Date() }, $unset: { lockAt: "" } });
-      await send(jid, "🗑️ Recordatorio *" + parsed.number + "* cancelado: " + selected.text);
+      await send(jid, "🗑️ *RECORDATORIO CANCELADO*\n\n" + selected.text + "\n\nYa no volveré a enviarte este aviso.");
       return;
     }
 
@@ -3880,7 +3905,7 @@ async function handleRecordCommand(jid, input) {
       }
       await records.updateOne({ _id: selected._id, ownerPhone: OWNER_PHONE, status: "active" },
         { $set: { status: "paused", pausedAt: new Date() }, $unset: { lockAt: "" } });
-      await send(jid, "⏸️ Recordatorio *" + parsed.number + "* pausado: " + selected.text);
+      await send(jid, "⏸️ *RECORDATORIO EN PAUSA*\n\n" + selected.text + "\n\nPuedes reanudarlo cuando quieras con *record reanudar " + parsed.number + "*.");
       return;
     }
 
@@ -3890,7 +3915,7 @@ async function handleRecordCommand(jid, input) {
     }
     await records.updateOne({ _id: selected._id, ownerPhone: OWNER_PHONE, status: "paused" },
       { $set: { status: "active", resumedAt: new Date() } });
-    await send(jid, "▶️ Recordatorio *" + parsed.number + "* reanudado. Próximo aviso: " + formatRecordDate(selected.nextAt));
+    await send(jid, "▶️ *¡RECORDATORIO REANUDADO!*\n\n" + selected.text + "\n🗓️ Próximo aviso: " + formatRecordDate(selected.nextAt));
     return;
   }
 
@@ -3907,13 +3932,20 @@ async function handleRecordCommand(jid, input) {
       status: "active"
     };
     const saved = await records.insertOne(document);
-    await send(jid,
-      "✅ *RECORDATORIO GUARDADO*\n\n" +
-      "📝 " + parsed.description + "\n" +
-      "🔁 " + formatRecordSchedule(parsed.schedule, parsed.remaining) + "\n" +
-      "⏰ Primer aviso: " + formatRecordDate(parsed.nextAt) + "\n" +
-      "🆔 " + String(saved.insertedId).slice(-6).toUpperCase() + "\n\n" +
-      "Te avisaré por este chat privado. Escribe *records* para administrarlo.");
+    await send(jid, [
+      "🎉 *¡Listo! Tu recordatorio quedó guardado.*",
+      "━━━━━━━━━━━━━━━━━━",
+      "📝 *¿QUÉ HAY QUE RECORDAR?*",
+      parsed.description,
+      "",
+      "🔁 *FRECUENCIA*",
+      formatRecordSchedule(parsed.schedule, parsed.remaining),
+      "⏰ *PRIMER AVISO*",
+      formatRecordDate(parsed.nextAt),
+      "",
+      "💚 Te avisaré por este chat privado.",
+      "Escribe *records* para ver y administrar tu agenda."
+    ].join("\n"));
     return;
   }
 }
@@ -3950,8 +3982,14 @@ async function processDueReminders() {
 
       try {
         const destination = getOwnerReminderJid();
-        const sent = await send(destination,
-          "⏰ *RECORDATORIO*\n\n" + reminder.text);
+        const sent = await send(destination, [
+          "🔔 *¡Hola! Tienes algo pendiente*",
+          "━━━━━━━━━━━━━━━━━━",
+          "📝 " + reminder.text,
+          "",
+          "🗓️ Aviso programado: " + formatRecordDate(reminder.nextAt),
+          "💚 Aquí estoy para que no se te pase."
+        ].join("\n"));
         if (!sent) throw new Error("WhatsApp no está disponible para enviar el recordatorio.");
 
         const sentCount = Number(reminder.sentCount || 0) + 1;
@@ -4006,72 +4044,74 @@ function startReminderScheduler() {
 
 function menuServicios() {
   return [
-    "📋 *MENÚ DE SERVICIOS*",
+    "💼 *SERVICIOS Y MOVIMIENTOS*",
+    "━━━━━━━━━━━━━━━━━━",
     "",
-    "💵 *PAGO*",
-    "Marca un servicio como pagado.",
-    "Responde al mensaje del servicio y escribe:",
-    "pag, p, pagado o pagar",
-    "También puedes escribir: Fulano pag",
-    "Alta y cobro en efectivo en un solo mensaje:",
-    "*Nombre Importe P* — registra el servicio y lo marca pagado.",
-    "Acepta P, pag, paga, pagado, pág, pago o pagar.",
-    "Ejemplo: *Juan Pérez 300 P*.",
-    "Sin el comando final, el servicio queda pendiente.",
+    "💵 *COBRAR EN EFECTIVO*",
+    "Responde al servicio con *pag* o escribe *Nombre pag*.",
+    "Atajo para registrar y cobrar de una vez:",
+    "✨ *Juan Pérez 300 P*",
+    "Sin la P final, el servicio queda pendiente.",
     "",
-    "🔄 *TRANSFERENCIA*",
-    "Registra el pago por transferencia.",
+    "🔄 *TRANSFERENCIAS*",
+    "Registra el pago por transferencia con el comando de transferencia.",
     "",
     "💳 *CRÉDITO DE CLIENTES*",
-    "credito Ageo 1000 — registra dinero que el cliente deja por adelantado; aumenta la caja.",
-    "Cuando después registres Ageo 250, se descuenta de su crédito y no vuelve a sumarse a caja.",
-    "Si el servicio supera su saldo, solo la diferencia queda como deuda.",
+    "*credito Ageo 1000* — guarda dinero que el cliente deja por adelantado.",
+    "Al registrar después un servicio de Ageo, se descuenta de ese saldo.",
     "",
-    "💸 *RETIRO*",
-    "Registra dinero que se entrega o se deposita a Beto.",
-    "Ejemplo: retiro 5000",
+    "💸 *RETIROS*",
+    "*retiro 5000* — registra dinero que se entrega o se deposita.",
     "",
-    "👥 *DEUDORES*",
-    "deudores — ve quiénes deben.",
-    "deudoresp 1 3 9 — marca como pagados varios deudores de la lista.",
-    "todopagado — marca como pagados a todos los deudores y limpia la lista.",
+    "👥 *DEUDORES Y PAGOS*",
+    "*deudores* — consulta quién tiene pagos pendientes.",
+    "*deudoresp 1 3 9* — marca varios como pagados.",
+    "*todopagado* — liquida todos los pendientes.",
     "",
-    "↩️ *CORREGIR PAGOS POR ERROR*",
-    "Responde al acuse de pago con *errorp* o *errorpago*.",
-    "También puedes escribir *Nombre errorp* o *errorp Nombre*.",
+    "↩️ *CORREGIR UN PAGO*",
+    "Responde al aviso de pago con *errorp* o escribe *Nombre errorp*.",
     "",
-    "💰 *TOTAL*",
-    "total — muestra el dinero disponible sin hacer corte.",
-    "",
-    "📋 *LISTA*",
-    "lista servicios — consulta los servicios.",
-    "listapagos(usuario) — pagos registrados por ese usuario.",
-    "listapagados(usuario) — personas que han pagado a ese usuario.",
-    "listaservicios(usuario) — servicios registrados por ese usuario.",
+    "📊 *CONSULTAS*",
+    "*total* — dinero disponible sin hacer corte.",
+    "*lista servicios* — consulta los servicios.",
+    "*listapagos(usuario)* — pagos registrados por usuario.",
+    "*listapagados(usuario)* — quién ha pagado a ese usuario.",
+    "*listaservicios(usuario)* — servicios registrados por usuario.",
     "",
     "🆕 *CUENTA NUEVA*",
-    "Inicia una cuenta nueva con el saldo",
-    "que quedó al final de la cuenta anterior.",
+    "Abre una nueva cuenta con el saldo que quedó al cerrar la anterior.",
     "",
     "✂️ *CORTE*",
-    "corte — envía servicios, deudores y cierre de cuenta."
+    "*corte* — prepara el cierre con servicios, deudores y cuenta.",
+    "",
+    "━━━━━━━━━━━━━━━━━━",
+    "💡 Escribe *menu* para volver al menú principal."
   ].join("\n");
 }
 function menu() {
   return [
-    "📋 *MENÚ PRINCIPAL*",
+    "🌟 *¡Bienvenido! ¿Qué vamos a hacer hoy?*",
+    "━━━━━━━━━━━━━━━━━━",
     "",
-    "1️⃣ *Servicios*",
-    "Escribe: *menu servicios*",
+    "💼 *1. SERVICIOS Y PAGOS*",
+    "Registra servicios, cobra y consulta deudas.",
+    "👉 Escribe: *menu servicios*",
     "",
-    "2️⃣ *Teléfonos y usuarios*",
-    "Escribe: *menutel*",
+    "📱 *2. TELÉFONOS Y USUARIOS*",
+    "Consulta números y administra contactos.",
+    "👉 Escribe: *menutel*",
     "",
-    "3️⃣ *Bultos, precios y cuenta temporal*",
-    "Escribe: *menubultos*",
+    "🌾 *3. PRODUCTOS Y PRECIOS*",
+    "Busca bultos, consulta precios y arma cuentas.",
+    "👉 Escribe: *menubultos*",
     "",
-    "4️⃣ *Recordatorios (solo propietario)*",
-    "Escribe: *record ayuda* en el chat privado del propietario."
+    "⏰ *4. MIS RECORDATORIOS*",
+    "Programa avisos para que no se te pase nada.",
+    "👉 Escribe: *record ayuda*",
+    "",
+    "━━━━━━━━━━━━━━━━━━",
+    "💡 Escribe *menu* cuando quieras volver aquí.",
+    "🤝 ¡Estoy para ayudarte!"
   ].join("\n");
 }
 function menuBultos() {
