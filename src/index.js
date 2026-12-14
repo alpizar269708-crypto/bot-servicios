@@ -2843,11 +2843,24 @@ async function payServices(name, serviceIds, recordedBy = null, options = {}) {
 
   const total = pending.reduce((s, x) => s + Number(x.amount || 0), 0);
   const realIds = pending.map(x => x._id);
+  const paidAt = new Date();
 
-  await c.services.updateMany(
-    { _id: { $in: realIds } },
-    { $set: { status: "paid", paidAt: new Date() } }
+  // Solo marca como pagados los servicios que siguen pendientes. Si otro
+  // cobro ganó la carrera, revierte únicamente los que este intento alcanzó a tocar.
+  const updateResult = await c.services.updateMany(
+    { _id: { $in: realIds }, personId: p._id, status: "pending" },
+    { $set: { status: "paid", paidAt } }
   );
+
+  if (updateResult.modifiedCount !== realIds.length) {
+    if (updateResult.modifiedCount) {
+      await c.services.updateMany(
+        { _id: { $in: realIds }, status: "paid", paidAt },
+        { $set: { status: "pending" }, $unset: { paidAt: "" } }
+      );
+    }
+    return { ok: false, reason: "concurrent_payment", person: p };
+  }
 
   const paymentDoc = {
     accountNumber: account.number,
@@ -2855,7 +2868,7 @@ async function payServices(name, serviceIds, recordedBy = null, options = {}) {
     personName: p.name,
     amount: total,
     serviceIds: realIds,
-    createdAt: new Date()
+    createdAt: paidAt
   };
 
   if (recordedBy?.phone) {
@@ -2869,7 +2882,23 @@ async function payServices(name, serviceIds, recordedBy = null, options = {}) {
     paymentDoc.sourceMessageKey = options.sourceMessageKey;
   }
 
-  await c.payments.insertOne(paymentDoc);
+  try {
+    await c.payments.insertOne(paymentDoc);
+  } catch (error) {
+    const existingPayment = options.sourceMessageKey
+      ? await c.payments.findOne({ sourceMessageKey: options.sourceMessageKey })
+      : null;
+
+    if (existingPayment) {
+      return { ok: true, alreadyProcessed: true, person: p, total, count: pending.length, services: pending };
+    }
+
+    await c.services.updateMany(
+      { _id: { $in: realIds }, status: "paid", paidAt },
+      { $set: { status: "pending" }, $unset: { paidAt: "" } }
+    );
+    throw error;
+  }
 
   if (recordedBy?.phone && options.notifyGroup !== false) {
     await sendServiceGroupNotice(
