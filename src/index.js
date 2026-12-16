@@ -6249,7 +6249,8 @@ async function handleMessage(msg) {
         return;
       }
 
-      await send(jid, formatCashServiceConfirmation(result.person.name, result.amount));
+      const summary = await servicesSummary();
+      await send(jid, formatCashServiceConfirmation(result.person.name, result.amount, summary.accountTotal));
       return;
     }
 
