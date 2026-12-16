@@ -6250,7 +6250,7 @@ async function handleMessage(msg) {
       }
 
       const summary = await servicesSummary();
-      await send(jid, formatCashServiceConfirmation(result.person.name, result.amount, summary.accountTotal));
+      await send(jid, formatCashServiceConfirmation(result.person.name, result.amount, summary.rows.length, summary.accountTotal));
       return;
     }
 
