@@ -89,20 +89,19 @@ function isMalformedCashServiceText(text, prefix = "!") {
   return !parseImmediateCashServiceText(raw, "");
 }
 
-function formatCashServiceConfirmation(name, amount) {
+function formatCashServiceConfirmation(name, amount, accountTotal) {
   const value = "$" + Math.round(Number(amount || 0)).toLocaleString("es-MX");
+  const total = "$" + Math.round(Number(accountTotal || 0)).toLocaleString("es-MX");
   return [
-    "*✅ SERVICIO REGISTRADO*",
+    "*✅ SERVICIO REGISTRADO Y PAGADO*",
     "",
-    "👤 Cliente: " + name,
+    "*👤 Cliente: " + name + "*",
     "",
-    "💰 Importe del servicio: " + value,
+    "💵 *PAGADO:* " + value,
     "",
-    "*💵 PAGADO*",
+    "✅ Servicio y pago registrados",
     "",
-    "💰 Efectivo recibido: " + value,
-    "",
-    "✅ Servicio y pago registrados correctamente"
+    "💰 Total: *" + total + "*"
   ].join("\n");
 }
 
