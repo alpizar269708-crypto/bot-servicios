@@ -4152,13 +4152,23 @@ async function processDueReminders(options = {}) {
 
 function startReminderScheduler() {
   if (reminderSchedulerTimer) return;
-  // Revisa con frecuencia suficiente para que los recordatorios de prueba
-  // por minutos se envíen pocos segundos después de su hora programada.
-  reminderSchedulerTimer = setInterval(() => {
-    processDueReminders().catch(error => console.error("⚠️ Error del programador:", error?.message || error));
-  }, 5 * 1000);
-  reminderSchedulerTimer.unref?.();
-  processDueReminders().catch(error => console.error("⚠️ Error inicial del programador:", error?.message || error));
+
+  // Ciclo continuo: cada revisión termina antes de programar la siguiente.
+  // Así evitamos intervalos solapados y no liberamos el temporizador del
+  // proceso de Node, que es el que debe mantener vivos los avisos.
+  const runNextCheck = async () => {
+    try {
+      await processDueReminders();
+    } catch (error) {
+      reminderSchedulerLastError = String(error?.message || error).slice(0, 300);
+      console.error("⚠️ Error del programador de recordatorios:", reminderSchedulerLastError);
+    } finally {
+      reminderSchedulerTimer = setTimeout(runNextCheck, 5 * 1000);
+    }
+  };
+
+  console.log("⏰ Programador de recordatorios iniciado; revisión cada 5 segundos.");
+  reminderSchedulerTimer = setTimeout(runNextCheck, 1000);
 }
 
 function menuServicios() {
