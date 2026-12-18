@@ -146,9 +146,24 @@ test("la ayuda de recordatorios es clara y no usa separadores recargados", () =>
   assert.match(help, /Recordatorios/);
   assert.match(help, /record cada 24: pagar recibo/);
   assert.match(help, /record en 1 minuto: probar aviso único/);
+  assert.match(help, /record probar/);
+  assert.match(help, /record estado/);
   assert.match(help, /record pausar 2/);
   assert.match(help, /Horario: Ciudad de México/i);
   assert.doesNotMatch(help, /━━━━━━━━|╭─|╰─/);
+});
+
+test("la agenda presenta errores de envío cuando un recordatorio no pudo entregarse", () => {
+  const message = formatRecordList([{
+    status: "active",
+    text: "prueba de envío",
+    schedule: { mode: "once", interval: 1, unit: "minutes" },
+    remaining: null,
+    nextAt: new Date("2026-12-18T16:37:00.000Z"),
+    lastError: "No pude resolver el chat privado del propietario."
+  }]);
+
+  assert.match(message, /Último error: No pude resolver el chat privado del propietario/);
 });
 
 test("la agenda presenta cada recordatorio en texto simple y compacto", () => {
