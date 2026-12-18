@@ -3925,8 +3925,30 @@ async function handleRecordCommand(jid, input) {
   }
 }
 
-function getOwnerReminderJid() {
-  if (!OWNER_PHONE) return null;
+async function getOwnerReminderJid() {
+  if (!OWNER_PHONE || !sock) return null;
+
+  // Primero usamos la identidad real de la sesión vinculada. Evita construir
+  // un JID mexicano incorrecto (52 vs. 521) y garantiza que el aviso llegue
+  // al WhatsApp que está ejecutando este bot.
+  const connectedJid = String(sock.user?.id || "").trim();
+  if (connectedJid && phoneFromJid(connectedJid) === OWNER_PHONE) {
+    return connectedJid;
+  }
+
+  // Si OWNER_PHONE apunta a otro JID de la cuenta, dejamos que Baileys
+  // resuelva el formato correcto del número mexicano.
+  if (typeof sock.onWhatsApp === "function") {
+    const candidates = await sock.onWhatsApp(
+      "52" + OWNER_PHONE,
+      "521" + OWNER_PHONE
+    );
+    const match = (Array.isArray(candidates) ? candidates : [])
+      .find(item => item?.exists && item?.jid && phoneFromJid(item.jid) === OWNER_PHONE);
+    if (match) return match.jid;
+  }
+
+  // Último recurso para instalaciones antiguas que no resuelven onWhatsApp.
   return "52" + OWNER_PHONE + "@s.whatsapp.net";
 }
 
@@ -3956,7 +3978,8 @@ async function processDueReminders() {
       if (!claim.modifiedCount) continue;
 
       try {
-        const destination = getOwnerReminderJid();
+        const destination = await getOwnerReminderJid();
+        if (!destination) throw new Error("No pude resolver el chat privado del propietario.");
         const sent = await send(destination, [
           "🔔 *Recordatorio*",
           "",
