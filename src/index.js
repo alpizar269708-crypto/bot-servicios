@@ -3861,7 +3861,7 @@ async function handleRecordCommand(jid, input) {
       "En pausa: " + pausedCount,
       "Vencidos pendientes de envío: " + overdueCount,
       "Última revisión del programador: " + (reminderSchedulerLastTickAt ? formatRecordDate(reminderSchedulerLastTickAt) : "todavía no"),
-      "Último envío aceptado: " + (latestSuccess?.lastSentAt ? formatRecordDate(latestSuccess.lastSentAt) : (reminderSchedulerLastSentAt ? formatRecordDate(reminderSchedulerLastSentAt) : "ninguno registrado")),
+      "Último envío aceptado: " + (latestSuccess?.lastSentAt ? formatRecordDate(latestSuccess.lastSentAt) + (latestSuccess.lastSentText ? " · " + latestSuccess.lastSentText : "") : (reminderSchedulerLastSentAt ? formatRecordDate(reminderSchedulerLastSentAt) : "ninguno registrado")),
       "Último error: " + (latestError?.lastError || reminderSchedulerLastError || "ninguno registrado"),
       reminderSchedulerLastSkipReason ? "Último estado: " + reminderSchedulerLastSkipReason : ""
     ].filter(Boolean).join("\n"));
@@ -4112,6 +4112,7 @@ async function processDueReminders(options = {}) {
           sentCount,
           lastSentAt: new Date(),
           lastSentFor: reminder.nextAt,
+          lastSentText: reminder.text,
           status: completed ? "completed" : "active"
         };
         const unsetFields = { lockAt: "", lastError: "", lastErrorAt: "" };
