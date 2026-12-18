@@ -54,6 +54,46 @@ test("record cada 15 días conserva el intervalo y la hora", () => {
   assert.equal(result.nextAt.toISOString(), "2026-12-29T16:35:00.000Z");
 });
 
+test("record en 2 minutos crea un aviso único para probar el envío", () => {
+  const now = utc("2026-12-18T16:35:30.000Z");
+  const result = parseRecordCommand("record en 2 minutos: probar recordatorio", now);
+
+  assert.equal(result.type, "create");
+  assert.equal(result.schedule.mode, "once");
+  assert.equal(result.schedule.unit, "minutes");
+  assert.equal(result.nextAt.toISOString(), "2026-12-18T16:37:30.000Z");
+  assert.equal(nextRecordOccurrence({ createdAt: now, schedule: result.schedule }, result.nextAt), null);
+});
+
+test("record cada 2 minutos programa recordatorios repetidos", () => {
+  const now = utc("2026-12-18T16:35:30.000Z");
+  const result = parseRecordCommand("record cada 2 minutos: probar repetición", now);
+
+  assert.equal(result.type, "create");
+  assert.equal(result.schedule.mode, "interval");
+  assert.equal(result.schedule.interval, 2);
+  assert.equal(result.schedule.unit, "minutes");
+  assert.equal(result.nextAt.toISOString(), "2026-12-18T16:37:30.000Z");
+
+  const next = nextRecordOccurrence(
+    { createdAt: now, schedule: result.schedule },
+    utc("2026-12-18T16:37:31.000Z")
+  );
+  assert.equal(next.toISOString(), "2026-12-18T16:39:30.000Z");
+});
+
+test("record 3 minutos crea tres avisos, uno por minuto", () => {
+  const now = utc("2026-12-18T16:35:30.000Z");
+  const result = parseRecordCommand("record 3 minutos: prueba corta", now);
+
+  assert.equal(result.schedule.mode, "interval");
+  assert.equal(result.schedule.interval, 1);
+  assert.equal(result.schedule.unit, "minutes");
+  assert.equal(result.remaining, 3);
+  assert.equal(result.nextAt.toISOString(), "2026-12-18T16:36:30.000Z");
+  assert.equal(formatRecordSchedule(result.schedule, result.remaining), "cada minuto · 3 avisos pendientes");
+});
+
 test("record en 3 meses crea un único aviso", () => {
   const now = utc("2026-12-14T16:35:00.000Z");
   const result = parseRecordCommand("record en 3 meses: renovar contrato", now);
@@ -105,6 +145,7 @@ test("la ayuda de recordatorios es clara y no usa separadores recargados", () =>
   const help = recordHelpText();
   assert.match(help, /Recordatorios/);
   assert.match(help, /record cada 24: pagar recibo/);
+  assert.match(help, /record en 1 minuto: probar aviso único/);
   assert.match(help, /record pausar 2/);
   assert.match(help, /Horario: Ciudad de México/i);
   assert.doesNotMatch(help, /━━━━━━━━|╭─|╰─/);
