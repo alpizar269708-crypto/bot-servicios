@@ -3864,7 +3864,7 @@ async function handleRecordCommand(jid, input) {
       "Último envío aceptado: " + (latestSuccess?.lastSentAt ? formatRecordDate(latestSuccess.lastSentAt) : (reminderSchedulerLastSentAt ? formatRecordDate(reminderSchedulerLastSentAt) : "ninguno registrado")),
       "Último error: " + (latestError?.lastError || reminderSchedulerLastError || "ninguno registrado"),
       reminderSchedulerLastSkipReason ? "Último estado: " + reminderSchedulerLastSkipReason : ""
-    ].filter(Boolean).join("\\n"));
+    ].filter(Boolean).join("\n"));
     return;
   }
 
@@ -3889,13 +3889,13 @@ async function handleRecordCommand(jid, input) {
     if (saved?.status === "completed" && Number(saved.sentCount) === 1) {
       await send(jid, "✅ *Prueba superada.* WhatsApp aceptó el envío del recordatorio a este mismo chat privado.");
     } else if (saved?.lastError) {
-      await send(jid, "❌ *Falló la prueba de envío.*\n\nError: " + saved.lastError + "\\n\nEscribe *record estado* para consultar el estado del programador.");
+      await send(jid, "❌ *Falló la prueba de envío.*\n\nError: " + saved.lastError + "\n\nEscribe *record estado* para consultar el estado del programador.");
     } else {
       await send(jid,
         "⚠️ *La prueba no se pudo ejecutar todavía.*\n\n" +
-        "WhatsApp: " + (botConnected ? "conectado" : "desconectado") + "\\n" +
-        "Programador: " + (reminderSchedulerTimer ? "iniciado" : "sin iniciar") + "\\n" +
-        "Motivo: " + (reminderSchedulerLastSkipReason || "el proceso no confirmó el envío") + "\\n\\n" +
+        "WhatsApp: " + (botConnected ? "conectado" : "desconectado") + "\n" +
+        "Programador: " + (reminderSchedulerTimer ? "iniciado" : "sin iniciar") + "\n" +
+        "Motivo: " + (reminderSchedulerLastSkipReason || "el proceso no confirmó el envío") + "\n\n" +
         "Escribe *record estado* para ver el diagnóstico."
       );
     }
