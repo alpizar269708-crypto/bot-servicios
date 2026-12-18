@@ -301,7 +301,8 @@ function formatRecordList(rows = []) {
     return [
       (index + 1) + ". *" + record.text + "*",
       "   " + status + " · " + frequency,
-      "   Próximo aviso: " + next
+      "   Próximo aviso: " + next,
+      ...(record.lastError ? ["   ⚠️ Último error: " + String(record.lastError).slice(0, 250)] : [])
     ].join("\n");
   }).join("\n\n");
 }
@@ -333,6 +334,8 @@ function recordHelpText() {
     "*record pausar 2* — pausar un aviso",
     "*record reanudar 2* — reanudarlo",
     "*record cancelar 2* — cancelarlo",
+    "*record probar* — prueba inmediata de envío a este chat.",
+    "*record estado* — muestra el estado del programador y los últimos errores.",
     "",
     "Los avisos se envían a la misma hora en que se creó el recordatorio.",
     "Horario: Ciudad de México. Solo disponible en el chat privado del propietario."
