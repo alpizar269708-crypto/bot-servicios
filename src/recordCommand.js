@@ -101,6 +101,12 @@ function nextRecordOccurrence(record, afterDate = new Date()) {
 
   if (schedule.mode === "interval") {
     const interval = Math.max(1, Number(schedule.interval) || 1);
+    if (schedule.unit === "minutes") {
+      const periodMs = interval * 60 * 1000;
+      const elapsedMs = after.getTime() - createdAt.getTime();
+      const steps = Math.max(1, Math.floor(Math.max(0, elapsedMs) / periodMs) + 1);
+      return new Date(createdAt.getTime() + steps * periodMs);
+    }
     if (schedule.unit === "months") {
       const monthDifference = (afterParts.year - anchor.year) * 12 + afterParts.month - anchor.month;
       let steps = Math.max(interval, Math.floor(Math.max(0, monthDifference) / interval) * interval);
@@ -162,6 +168,7 @@ function nextRecordOccurrence(record, afterDate = new Date()) {
 
 function parseUnit(value) {
   const unit = normalize(value);
+  if (/^minutos?$/.test(unit)) return "minutes";
   if (/^dias?$/.test(unit)) return "days";
   if (/^semanas?$/.test(unit)) return "weeks";
   if (/^mes(?:es)?$/.test(unit)) return "months";
@@ -201,7 +208,7 @@ function parseRecordCommand(input, now = new Date()) {
   let remaining = null;
   let nextAt;
 
-  let parsed = timing.match(/^(\d{1,3})\s+(dias?|semanas?|mes(?:es)?)$/);
+  let parsed = timing.match(/^(\d{1,3})\s+(minutos?|dias?|semanas?|mes(?:es)?)$/);
   if (parsed) {
     const count = Number(parsed[1]);
     const unit = parseUnit(parsed[2]);
@@ -209,13 +216,13 @@ function parseRecordCommand(input, now = new Date()) {
     schedule = { mode: "interval", interval: 1, unit };
     remaining = count;
     nextAt = nextRecordOccurrence({ createdAt, schedule }, createdAt);
-  } else if ((parsed = timing.match(/^en\s+(\d{1,3})\s+(dias?|semanas?|mes(?:es)?)$/))) {
+  } else if ((parsed = timing.match(/^en\s+(\d{1,3})\s+(minutos?|dias?|semanas?|mes(?:es)?)$/))) {
     const amount = Number(parsed[1]);
     const unit = parseUnit(parsed[2]);
     if (!amount || amount > 365 || !unit) return { type: "invalid" };
     schedule = { mode: "once", interval: amount, unit };
     nextAt = addCalendarPeriod(createdAt, unit, amount);
-  } else if ((parsed = timing.match(/^cada\s+(\d{1,3})\s+(dias?|semanas?|mes(?:es)?)$/))) {
+  } else if ((parsed = timing.match(/^cada\s+(\d{1,3})\s+(minutos?|dias?|semanas?|mes(?:es)?)$/))) {
     const interval = Number(parsed[1]);
     const unit = parseUnit(parsed[2]);
     if (!interval || interval > 365 || !unit) return { type: "invalid" };
@@ -264,13 +271,15 @@ function formatRecordSchedule(schedule, remaining = null) {
   if (schedule?.mode === "weekday") {
     return "cada " + weekdayNames[schedule.weekday];
   }
-  const unitLabel = schedule?.unit === "months"
-    ? (schedule.interval === 1 ? "mes" : "meses")
-    : schedule?.unit === "weeks"
-      ? (schedule.interval === 1 ? "semana" : "semanas")
-      : (schedule.interval === 1 ? "día" : "días");
+  const unitLabel = schedule?.unit === "minutes"
+    ? (schedule.interval === 1 ? "minuto" : "minutos")
+    : schedule?.unit === "months"
+      ? (schedule.interval === 1 ? "mes" : "meses")
+      : schedule?.unit === "weeks"
+        ? (schedule.interval === 1 ? "semana" : "semanas")
+        : (schedule.interval === 1 ? "día" : "días");
   const cadence = schedule?.interval === 1
-    ? (schedule?.unit === "months" ? "cada mes" : schedule?.unit === "weeks" ? "cada semana" : "cada día")
+    ? (schedule?.unit === "minutes" ? "cada minuto" : schedule?.unit === "months" ? "cada mes" : schedule?.unit === "weeks" ? "cada semana" : "cada día")
     : "cada " + schedule.interval + " " + unitLabel;
   return remaining == null ? cadence : cadence + " · " + remaining + (remaining === 1 ? " aviso pendiente" : " avisos pendientes");
 }
@@ -307,6 +316,7 @@ function recordHelpText() {
     "*record 3 meses: recarga a Miguel*",
     "*record 4 semanas: llamar al proveedor*",
     "*record 5 días: revisar pagos*",
+    "*record 3 minutos: probar recordatorio (tres avisos, uno por minuto)*",
     "",
     "*Repetir sin fecha de fin*",
     "*record cada 24: pagar recibo*",
@@ -316,6 +326,7 @@ function recordHelpText() {
     "",
     "*Una sola vez*",
     "*record en 3 meses: renovar contrato*",
+    "*record en 1 minuto: probar aviso único*",
     "",
     "*Administrar*",
     "*records* — consultar la agenda",
