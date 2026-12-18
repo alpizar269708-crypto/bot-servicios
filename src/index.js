@@ -4032,9 +4032,11 @@ async function processDueReminders() {
 
 function startReminderScheduler() {
   if (reminderSchedulerTimer) return;
+  // Revisa con frecuencia suficiente para que los recordatorios de prueba
+  // por minutos se envíen pocos segundos después de su hora programada.
   reminderSchedulerTimer = setInterval(() => {
     processDueReminders().catch(error => console.error("⚠️ Error del programador:", error?.message || error));
-  }, 15 * 1000);
+  }, 5 * 1000);
   reminderSchedulerTimer.unref?.();
   processDueReminders().catch(error => console.error("⚠️ Error inicial del programador:", error?.message || error));
 }
@@ -7088,6 +7090,7 @@ async function start(mode = "qr", phone = "", onCodeReady = null) {
       if (connection === "open") {
         starting = false;
         botConnected = true;
+        processDueReminders().catch(error => console.error("⚠️ Error al reactivar recordatorios:", error?.message || error));
         currentQR = null;
         currentPairingCode = null;
         requestedPairingPhone = null;
