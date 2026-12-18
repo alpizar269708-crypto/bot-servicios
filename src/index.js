@@ -108,6 +108,11 @@ const processedWhatsAppMessageIds = new Set();
 const telPhoneLocks = new Map();
 let reminderSchedulerTimer = null;
 let reminderSchedulerBusy = false;
+let reminderSchedulerLastTickAt = null;
+let reminderSchedulerLastSentAt = null;
+let reminderSchedulerLastSentText = null;
+let reminderSchedulerLastError = null;
+let reminderSchedulerLastSkipReason = null;
 
 const app = express();
 app.use(express.urlencoded({ extended: true }));
@@ -3825,8 +3830,79 @@ function recordNumberedRows(rows) {
 }
 
 async function handleRecordCommand(jid, input) {
-  const parsed = parseRecordCommand(input, new Date());
   const { records } = await collections();
+
+  // El JID privado desde el que el propietario escribe un comando es la
+  // dirección más fiable para enviarle recordatorios (incluidos chats @lid).
+  // Actualizamos los avisos existentes para migrar los que se crearon antes.
+  await records.updateMany(
+    { ownerPhone: OWNER_PHONE, status: { $in: ["active", "paused"] } },
+    { $set: { ownerJid: jid } }
+  );
+
+  const normalizedInput = normalize(input);
+  if (normalizedInput === "record estado") {
+    const now = new Date();
+    const [activeCount, pausedCount, overdueCount, latestError, latestSuccess] = await Promise.all([
+      records.countDocuments({ ownerPhone: OWNER_PHONE, status: "active" }),
+      records.countDocuments({ ownerPhone: OWNER_PHONE, status: "paused" }),
+      records.countDocuments({ ownerPhone: OWNER_PHONE, status: "active", nextAt: { $lte: now } }),
+      records.findOne({ ownerPhone: OWNER_PHONE, lastError: { $exists: true } }, { sort: { lastErrorAt: -1 } }),
+      records.findOne({ ownerPhone: OWNER_PHONE, lastSentAt: { $exists: true } }, { sort: { lastSentAt: -1 } })
+    ]);
+    await send(jid, [
+      "🩺 *Estado de recordatorios*",
+      "",
+      "WhatsApp: " + (botConnected ? "🟢 conectado" : "🔴 desconectado"),
+      "Programador: " + (reminderSchedulerTimer ? "🟢 iniciado" : "🔴 sin iniciar"),
+      "Número del propietario: " + (OWNER_PHONE ? "configurado" : "sin configurar"),
+      "Chat privado guardado: " + (jid ? "sí" : "no"),
+      "Avisos activos: " + activeCount,
+      "En pausa: " + pausedCount,
+      "Vencidos pendientes de envío: " + overdueCount,
+      "Última revisión del programador: " + (reminderSchedulerLastTickAt ? formatRecordDate(reminderSchedulerLastTickAt) : "todavía no"),
+      "Último envío aceptado: " + (latestSuccess?.lastSentAt ? formatRecordDate(latestSuccess.lastSentAt) : (reminderSchedulerLastSentAt ? formatRecordDate(reminderSchedulerLastSentAt) : "ninguno registrado")),
+      "Último error: " + (latestError?.lastError || reminderSchedulerLastError || "ninguno registrado"),
+      reminderSchedulerLastSkipReason ? "Último estado: " + reminderSchedulerLastSkipReason : ""
+    ].filter(Boolean).join("\\n"));
+    return;
+  }
+
+  if (normalizedInput === "record probar") {
+    const now = new Date();
+    const probe = {
+      ownerPhone: OWNER_PHONE,
+      ownerJid: jid,
+      text: "✅ Prueba del programador de recordatorios: envío correcto.",
+      createdAt: now,
+      timezone: RECORD_TIME_ZONE,
+      schedule: { mode: "once", interval: 0, unit: "minutes" },
+      remaining: null,
+      sentCount: 0,
+      nextAt: new Date(now.getTime() - 1000),
+      status: "active",
+      diagnosticProbe: true
+    };
+    const inserted = await records.insertOne(probe);
+    await processDueReminders({ force: true, onlyId: inserted.insertedId });
+    const saved = await records.findOne({ _id: inserted.insertedId });
+    if (saved?.status === "completed" && Number(saved.sentCount) === 1) {
+      await send(jid, "✅ *Prueba superada.* WhatsApp aceptó el envío del recordatorio a este mismo chat privado.");
+    } else if (saved?.lastError) {
+      await send(jid, "❌ *Falló la prueba de envío.*\n\nError: " + saved.lastError + "\\n\nEscribe *record estado* para consultar el estado del programador.");
+    } else {
+      await send(jid,
+        "⚠️ *La prueba no se pudo ejecutar todavía.*\n\n" +
+        "WhatsApp: " + (botConnected ? "conectado" : "desconectado") + "\\n" +
+        "Programador: " + (reminderSchedulerTimer ? "iniciado" : "sin iniciar") + "\\n" +
+        "Motivo: " + (reminderSchedulerLastSkipReason || "el proceso no confirmó el envío") + "\\n\\n" +
+        "Escribe *record estado* para ver el diagnóstico."
+      );
+    }
+    return;
+  }
+
+  const parsed = parseRecordCommand(input, new Date());
 
   if (parsed.type === "help" || parsed.type === "invalid") {
     await send(jid, recordHelpText() + (parsed.type === "invalid" ? "\n\nNo reconocí el formato. Revisa los ejemplos." : ""));
@@ -3899,6 +3975,7 @@ async function handleRecordCommand(jid, input) {
   if (parsed.type === "create") {
     const document = {
       ownerPhone: OWNER_PHONE,
+      ownerJid: jid,
       text: parsed.description,
       createdAt: parsed.createdAt,
       timezone: RECORD_TIME_ZONE,
@@ -3925,8 +4002,15 @@ async function handleRecordCommand(jid, input) {
   }
 }
 
-async function getOwnerReminderJid() {
+async function getOwnerReminderJid(reminder = null) {
   if (!OWNER_PHONE || !sock) return null;
+
+  // Preferimos el chat privado exacto desde el que se creó el aviso.
+  // Es válido tanto para JID telefónico como para identificadores @lid.
+  const savedJid = String(reminder?.ownerJid || "").trim();
+  if (savedJid && (savedJid.endsWith("@s.whatsapp.net") || savedJid.endsWith("@lid"))) {
+    return savedJid;
+  }
 
   // Primero usamos la identidad real de la sesión vinculada. Evita construir
   // un JID mexicano incorrecto (52 vs. 521) y garantiza que el aviso llegue
@@ -3957,19 +4041,43 @@ async function getOwnerReminderJid() {
   return "52" + OWNER_PHONE + "@s.whatsapp.net";
 }
 
-async function processDueReminders() {
-  if (reminderSchedulerBusy || !db || !sock || !botConnected || !OWNER_PHONE) return;
-  reminderSchedulerBusy = true;
+async function processDueReminders(options = {}) {
+  const force = options.force === true;
+  const onlyId = options.onlyId || null;
+  reminderSchedulerLastTickAt = new Date();
+
+  if (reminderSchedulerBusy && !force) {
+    reminderSchedulerLastSkipReason = "ya hay una revisión en curso";
+    return;
+  }
+  if (!db) {
+    reminderSchedulerLastSkipReason = "MongoDB no está conectado";
+    return;
+  }
+  if (!sock || !botConnected) {
+    reminderSchedulerLastSkipReason = "WhatsApp no está conectado";
+    return;
+  }
+  if (!OWNER_PHONE) {
+    reminderSchedulerLastSkipReason = "OWNER_PHONE no está configurado";
+    return;
+  }
+
+  const ownsBusyFlag = !reminderSchedulerBusy;
+  if (ownsBusyFlag) reminderSchedulerBusy = true;
+  reminderSchedulerLastSkipReason = null;
   try {
     const { records } = await collections();
     const now = new Date();
     const staleLock = new Date(now.getTime() - 2 * 60 * 1000);
-    const dueRows = await records.find({
+    const dueQuery = {
       ownerPhone: OWNER_PHONE,
       status: "active",
       nextAt: { $lte: now },
       $or: [{ lockAt: { $exists: false } }, { lockAt: null }, { lockAt: { $lt: staleLock } }]
-    }).sort({ nextAt: 1 }).limit(20).toArray();
+    };
+    if (onlyId) dueQuery._id = onlyId;
+    const dueRows = await records.find(dueQuery).sort({ nextAt: 1 }).limit(20).toArray();
 
     for (const reminder of dueRows) {
       const claimedAt = new Date();
@@ -3983,7 +4091,7 @@ async function processDueReminders() {
       if (!claim.modifiedCount) continue;
 
       try {
-        const destination = await getOwnerReminderJid();
+        const destination = await getOwnerReminderJid(reminder);
         if (!destination) throw new Error("No pude resolver el chat privado del propietario.");
         const sent = await send(destination, [
           "🔔 *Recordatorio*",
@@ -4006,7 +4114,7 @@ async function processDueReminders() {
           lastSentFor: reminder.nextAt,
           status: completed ? "completed" : "active"
         };
-        const unsetFields = { lockAt: "" };
+        const unsetFields = { lockAt: "", lastError: "", lastErrorAt: "" };
         if (completed) {
           setFields.completedAt = new Date();
           unsetFields.nextAt = "";
@@ -4019,19 +4127,25 @@ async function processDueReminders() {
           $set: setFields,
           $unset: unsetFields
         });
-        console.log("⏰ Recordatorio enviado al propietario:", String(reminder._id));
+        reminderSchedulerLastSentAt = new Date();
+        reminderSchedulerLastSentText = reminder.text;
+        reminderSchedulerLastError = null;
+        console.log("⏰ Recordatorio enviado al chat privado:", String(reminder._id));
       } catch (error) {
+        const errorText = String(error?.message || error).slice(0, 300);
+        reminderSchedulerLastError = errorText;
         await records.updateOne({ _id: reminder._id, lockAt: claimedAt }, {
           $unset: { lockAt: "" },
-          $set: { lastErrorAt: new Date(), lastError: String(error?.message || error).slice(0, 300) }
+          $set: { lastErrorAt: new Date(), lastError: errorText }
         });
-        console.error("⚠️ No se pudo enviar un recordatorio:", error?.message || error);
+        console.error("⚠️ No se pudo enviar un recordatorio:", errorText);
       }
     }
   } catch (error) {
-    console.error("⚠️ Error en el programador de recordatorios:", error?.message || error);
+    reminderSchedulerLastError = String(error?.message || error).slice(0, 300);
+    console.error("⚠️ Error en el programador de recordatorios:", reminderSchedulerLastError);
   } finally {
-    reminderSchedulerBusy = false;
+    if (ownsBusyFlag) reminderSchedulerBusy = false;
   }
 }
 
