@@ -3840,7 +3840,7 @@ async function handleRecordCommand(jid, input) {
     { $set: { ownerJid: jid } }
   );
 
-  const normalizedInput = normalize(String(input || "").replace(/^!+/, ""));
+  const normalizedInput = norm(String(input || "").replace(/^!+/, ""));
   if (normalizedInput === "record estado") {
     const now = new Date();
     const [activeCount, pausedCount, overdueCount, latestError, latestSuccess] = await Promise.all([
