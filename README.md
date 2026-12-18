@@ -46,14 +46,17 @@ El pago más reciente de esa persona en la cuenta activa se deshace y los servic
 
 ## Recordatorios personales
 
-Los recordatorios tienen una guía visual disponible con \`record ayuda\` y se administran desde el chat privado del propietario:
+Los recordatorios tienen una guía disponible con \`record ayuda\` y se administran desde el chat privado del propietario:
 
 - \`record 3 meses: recarga a Miguel\` — un aviso por mes durante tres meses.
 - \`record cada 24: pagar recibo\` — cada día 24, indefinidamente.
 - \`record cada lunes: revisar pendientes\` — cada lunes.
 - \`record en 3 meses: renovar contrato\` — un único aviso.
+- \`record en 1 minuto: probar envío\` — un único aviso de prueba.
+- \`record 3 minutos: aviso de prueba\` — tres avisos, uno por minuto.
+- \`record cada 2 minutos: revisar proceso\` — repetición cada dos minutos.
 
-Usa \`records\` para ver tu agenda, \`record pausar 2\`, \`record reanudar 2\` y \`record cancelar 2\` para gestionarlos. Los mensajes se envían en el chat privado y usan la zona horaria \`America/Mexico_City\`.
+Usa \`records\` para ver tu agenda, \`record pausar 2\`, \`record reanudar 2\` y \`record cancelar 2\` para gestionarlos. Los mensajes se envían al chat privado del propietario y usan la zona horaria \`America/Mexico_City\`.
 
 ## MongoDB
 
