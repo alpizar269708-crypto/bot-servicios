@@ -3933,7 +3933,12 @@ async function getOwnerReminderJid() {
   // al WhatsApp que está ejecutando este bot.
   const connectedJid = String(sock.user?.id || "").trim();
   if (connectedJid && phoneFromJid(connectedJid) === OWNER_PHONE) {
-    return connectedJid;
+    // Quita el sufijo de dispositivo, si Baileys lo incluye, para dirigir
+    // el envío al JID personal normalizado del propietario.
+    const [userPart, domain] = connectedJid.split("@");
+    return userPart && domain
+      ? userPart.split(":")[0] + "@" + domain
+      : connectedJid;
   }
 
   // Si OWNER_PHONE apunta a otro JID de la cuenta, dejamos que Baileys
