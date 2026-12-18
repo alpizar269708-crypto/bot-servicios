@@ -72,6 +72,9 @@ function dateAtTime(year, month, day, timeParts) {
 
 function addCalendarPeriod(anchorDate, unit, amount) {
   const anchor = zonedParts(anchorDate);
+  if (unit === "minutes") {
+    return new Date(anchorDate.getTime() + amount * 60 * 1000);
+  }
   if (unit === "months") {
     const target = monthDate(anchor, amount);
     return dateAtTime(target.year, target.month, target.day, anchor);
