@@ -62,7 +62,7 @@ test("identifica formatos de alta mal escritos para no ejecutar otro cobro por a
 test("el acuse de servicio pagado usa el formato solicitado con numero, importe y total", () => {
   assert.equal(
     formatCashServiceConfirmation("gonzalo", 300, 32, 96099),
-    "*✅ SERVICIO 32 *\n" +
+    "*✅ SERVICIO 32*\n" +
     "👤 gonzalo\n" +
     "💵 *PAGADO:* $300\n\n" +
     "💰 Total: *$96,099*\n\n" +
