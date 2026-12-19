@@ -46,11 +46,18 @@ function parseImmediateCashServiceText(text, prefix = "!") {
   const words = raw.split(/\s+/).filter(Boolean);
   if (words.length < 3 || !isPaymentWord(words[words.length - 1])) return null;
 
-  const amountToken = words[words.length - 2];
-  // Se aceptan pesos enteros y separadores de miles; no centavos ni comas ambiguas.
-  if (!/^\$?(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(amountToken)) return null;
-
-  const name = words.slice(0, -2).join(" ").replace(/[,;:]+$/g, "").trim();
+  // Se aceptan ambos órdenes: "Nombre Importe P" y "Importe Nombre P".
+  const amountPattern = /^\$?(?:\d+|\d{1,3}(?:,\d{3})+)$/;
+  let amountToken;
+  let name;
+  if (amountPattern.test(words[0])) {
+    amountToken = words[0];
+    name = words.slice(1, -1).join(" ").replace(/[,;:]+$/g, "").trim();
+  } else {
+    amountToken = words[words.length - 2];
+    name = words.slice(0, -2).join(" ").replace(/[,;:]+$/g, "").trim();
+    if (!amountPattern.test(amountToken)) return null;
+  }
   if (!name || !/[\p{L}]/u.test(name)) return null;
 
   const amount = Number(amountToken.replace(/[$,]/g, ""));
