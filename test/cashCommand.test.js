@@ -48,13 +48,13 @@ test("identifica formatos de alta mal escritos para no ejecutar otro cobro por a
   assert.equal(isMalformedCashServiceText("Pagar Juan 300"), false);
 });
 
-test("el acuse de servicio pagado incluye el numero, el importe y el total de la cuenta", () => {
+test("el acuse de servicio pagado usa el formato solicitado con numero, importe y total", () => {
   assert.equal(
-    formatCashServiceConfirmation("Lena", 365, 23, 95074),
-    "*✅ SERVICIO 23 PAGADO*\n" +
-    "*👤 Lena*\n" +
-    "💵 *PAGADO:* $365\n\n" +
-    "💰 Total: *$95,074*\n\n" +
-    "✅ Servicio y pago registrados"
+    formatCashServiceConfirmation("gonzalo", 300, 32, 96099),
+    "*✅ SERVICIO 32 *\n" +
+    "👤 gonzalo\n" +
+    "💵 *PAGADO:* $300\n\n" +
+    "💰 Total: *$96,099*\n\n" +
+    "✅ Servicio registrado y pagado"
   );
 });
