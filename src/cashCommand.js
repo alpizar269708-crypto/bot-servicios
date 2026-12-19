@@ -93,13 +93,13 @@ function formatCashServiceConfirmation(name, amount, serviceNumber, accountTotal
   const value = "$" + Math.round(Number(amount || 0)).toLocaleString("es-MX");
   const total = "$" + Math.round(Number(accountTotal || 0)).toLocaleString("es-MX");
   return [
-    "*✅ SERVICIO " + serviceNumber + " PAGADO*",
-    "*👤 " + name + "*",
+    "*✅ SERVICIO " + serviceNumber + " *",
+    "👤 " + name,
     "💵 *PAGADO:* " + value,
     "",
     "💰 Total: *" + total + "*",
     "",
-    "✅ Servicio y pago registrados"
+    "✅ Servicio registrado y pagado"
   ].join("\n");
 }
 
