@@ -26,6 +26,17 @@ test("acepta pesos enteros con signo y separador de miles", () => {
   );
 });
 
+test("acepta importe primero, nombre después y P al final", () => {
+  assert.deepEqual(
+    parseImmediateCashServiceText("215 tio rey p"),
+    { name: "tio rey", amount: 215 }
+  );
+  assert.deepEqual(
+    parseImmediateCashServiceText("$1,300 Juan Pérez P"),
+    { name: "Juan Pérez", amount: 1300 }
+  );
+});
+
 test("no interpreta conceptos ni palabras del nombre como comandos de pago", () => {
   assert.equal(isPaymentWord("Cuerda"), false);
   assert.equal(parseImmediateCashServiceText("Juan Pérez 300 Cuerda"), null);
