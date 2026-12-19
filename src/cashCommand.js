@@ -100,7 +100,7 @@ function formatCashServiceConfirmation(name, amount, serviceNumber, accountTotal
   const value = "$" + Math.round(Number(amount || 0)).toLocaleString("es-MX");
   const total = "$" + Math.round(Number(accountTotal || 0)).toLocaleString("es-MX");
   return [
-    "*✅ SERVICIO " + serviceNumber + " *",
+    "*✅ SERVICIO " + serviceNumber + "*",
     "👤 " + name,
     "💵 *PAGADO:* " + value,
     "",
