@@ -4361,10 +4361,10 @@ async function handleMessage(msg) {
 
   // IMEI: solo el propietario puede guardar o consultar números.
   // El alta es silenciosa; la consulta envía cada IMEI como mensaje independiente.
-  if (/^!?imei(?:\s|$)/i.test(plainText)) {
+  if (/^!?imei(?:\s*:\s*|\s|$)/i.test(plainText)) {
     if (!(await isOwnerAnywhere(messageSenderJid, msg))) return;
 
-    const imeiInput = plainText.replace(/^!?imei\s*/i, "").trim();
+    const imeiInput = plainText.replace(/^!?imei\s*:?\s*/i, "").trim();
     if (/^prueba$/i.test(imeiInput)) {
       const { imeis } = await collections();
       const savedImeis = await imeis.find({}, { projection: { _id: 0, imei: 1 } })
