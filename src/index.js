@@ -4384,10 +4384,16 @@ async function handleMessage(msg) {
 
     if (/^\d{15,20}$/.test(imeiInput)) {
       const { imeis } = await collections();
-      await imeis.updateOne(
+      const result = await imeis.updateOne(
         { imei: imeiInput },
         { $setOnInsert: { imei: imeiInput, createdAt: new Date() } },
         { upsert: true }
+      );
+      await send(
+        jid,
+        result.upsertedCount
+          ? "IMEI: " + imeiInput + " guardado exitosamente."
+          : "IMEI: " + imeiInput + " ya estaba guardado."
       );
     }
     return;
