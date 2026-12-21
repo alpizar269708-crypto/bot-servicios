@@ -769,7 +769,8 @@ async function collections() {
     serviceUserBlocks: db.collection(COLLECTION + "_service_user_blocks"),
     products: db.collection(COLLECTION + "_products"),
     credits: db.collection(COLLECTION + "_credits"),
-    records: db.collection(COLLECTION + "_records")
+    records: db.collection(COLLECTION + "_records"),
+    imeis: db.collection(COLLECTION + "_imeis")
   };
 }
 
@@ -2298,6 +2299,7 @@ async function ensureIndexes() {
   await c.cycles.createIndex({ accountNumber: 1 }, { unique: true });
   await c.records.createIndex({ ownerPhone: 1, status: 1, nextAt: 1 });
   await c.records.createIndex({ ownerPhone: 1, createdAt: 1 });
+  await c.imeis.createIndex({ imei: 1 }, { unique: true });
 }
 
 async function activeAccount() {
@@ -4356,6 +4358,41 @@ async function handleMessage(msg) {
   if (!text) return;
 
   const plainText = String(text || "").trim();
+
+  // IMEI: solo el propietario puede guardar o consultar números.
+  // El alta es silenciosa; la consulta envía cada IMEI como mensaje independiente.
+  if (/^!?imei(?:\s|$)/i.test(plainText)) {
+    if (!(await isOwnerAnywhere(messageSenderJid, msg))) return;
+
+    const imeiInput = plainText.replace(/^!?imei\s*/i, "").trim();
+    if (/^prueba$/i.test(imeiInput)) {
+      const { imeis } = await collections();
+      const savedImeis = await imeis.find({}, { projection: { _id: 0, imei: 1 } })
+        .sort({ createdAt: 1, imei: 1 })
+        .toArray();
+
+      if (!savedImeis.length) {
+        await send(jid, "No hay IMEI guardados.");
+        return;
+      }
+
+      for (const item of savedImeis) {
+        await send(jid, item.imei);
+      }
+      return;
+    }
+
+    if (/^\d{15,20}$/.test(imeiInput)) {
+      const { imeis } = await collections();
+      await imeis.updateOne(
+        { imei: imeiInput },
+        { $setOnInsert: { imei: imeiInput, createdAt: new Date() } },
+        { upsert: true }
+      );
+    }
+    return;
+  }
+
   if (/^(?:!?record(?:\s|$)|records\s*$)/i.test(plainText)) {
     if (jid.endsWith("@g.us")) return;
     if (!(await isOwnerDirect(jid, msg))) {
