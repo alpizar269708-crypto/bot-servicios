@@ -26,6 +26,17 @@ test("acepta pesos enteros con signo y separador de miles", () => {
   );
 });
 
+test("acepta importe primero, P después y nombre al final", () => {
+  assert.deepEqual(
+    parseImmediateCashServiceText("20 P Beto"),
+    { name: "Beto", amount: 20 }
+  );
+  assert.deepEqual(
+    parseImmediateCashServiceText("215 p tio rey"),
+    { name: "tio rey", amount: 215 }
+  );
+});
+
 test("acepta importe primero, nombre después y P al final", () => {
   assert.deepEqual(
     parseImmediateCashServiceText("215 tio rey p"),
