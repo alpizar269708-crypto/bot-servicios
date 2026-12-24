@@ -43,22 +43,32 @@ function parseImmediateCashServiceText(text, prefix = "!") {
   let raw = String(text || "").trim();
   if (prefix && raw.startsWith(prefix)) raw = raw.slice(prefix.length).trim();
 
-  const words = raw.split(/\s+/).filter(Boolean);
-  if (words.length < 3 || !isPaymentWord(words[words.length - 1])) return null;
+  const words = raw.split(/\\s+/).filter(Boolean);
+  if (words.length < 3) return null;
 
-  // Se aceptan ambos órdenes: "Nombre Importe P" y "Importe Nombre P".
-  const amountPattern = /^\$?(?:\d+|\d{1,3}(?:,\d{3})+)$/;
+  const amountPattern = /^\\$?(?:\\d+|\\d{1,3}(?:,\\d{3})+)$/;
   let amountToken;
   let name;
-  if (amountPattern.test(words[0])) {
+
+  // Formas aceptadas:
+  // "Nombre Importe P", "Importe Nombre P" e "Importe P Nombre".
+  if (amountPattern.test(words[0]) && normalizeWord(words[1]) === "p") {
     amountToken = words[0];
-    name = words.slice(1, -1).join(" ").replace(/[,;:]+$/g, "").trim();
+    name = words.slice(2).join(" ").replace(/[,;:]+$/g, "").trim();
+  } else if (isPaymentWord(words[words.length - 1])) {
+    if (amountPattern.test(words[0])) {
+      amountToken = words[0];
+      name = words.slice(1, -1).join(" ").replace(/[,;:]+$/g, "").trim();
+    } else {
+      amountToken = words[words.length - 2];
+      name = words.slice(0, -2).join(" ").replace(/[,;:]+$/g, "").trim();
+      if (!amountPattern.test(amountToken)) return null;
+    }
   } else {
-    amountToken = words[words.length - 2];
-    name = words.slice(0, -2).join(" ").replace(/[,;:]+$/g, "").trim();
-    if (!amountPattern.test(amountToken)) return null;
+    return null;
   }
-  if (!name || !/[\p{L}]/u.test(name)) return null;
+
+  if (!name || !/[\\p{L}]/u.test(name)) return null;
 
   const amount = Number(amountToken.replace(/[$,]/g, ""));
   if (!Number.isSafeInteger(amount) || amount <= 0) return null;
