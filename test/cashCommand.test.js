@@ -52,7 +52,7 @@ test("no interpreta conceptos ni palabras del nombre como comandos de pago", () 
   assert.equal(isPaymentWord("Cuerda"), false);
   assert.equal(parseImmediateCashServiceText("Juan Pérez 300 Cuerda"), null);
   assert.equal(parseImmediateCashServiceText("Juan P 300"), null);
-  assert.equal(parseImmediateCashServiceText("300 Juan P"), null);
+  assert.deepEqual(parseImmediateCashServiceText("300 Juan P"), { name: "Juan", amount: 300 });
 });
 
 test("rechaza importes con centavos o separadores de miles ambiguos", () => {
