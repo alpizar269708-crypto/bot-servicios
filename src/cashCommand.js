@@ -43,10 +43,10 @@ function parseImmediateCashServiceText(text, prefix = "!") {
   let raw = String(text || "").trim();
   if (prefix && raw.startsWith(prefix)) raw = raw.slice(prefix.length).trim();
 
-  const words = raw.split(/\\s+/).filter(Boolean);
+  const words = raw.split(/\s+/).filter(Boolean);
   if (words.length < 3) return null;
 
-  const amountPattern = /^\\$?(?:\\d+|\\d{1,3}(?:,\\d{3})+)$/;
+  const amountPattern = /^\$?(?:\d+|\d{1,3}(?:,\d{3})+)$/;
   let amountToken;
   let name;
 
@@ -68,7 +68,7 @@ function parseImmediateCashServiceText(text, prefix = "!") {
     return null;
   }
 
-  if (!name || !/[\\p{L}]/u.test(name)) return null;
+  if (!name || !/[\p{L}]/u.test(name)) return null;
 
   const amount = Number(amountToken.replace(/[$,]/g, ""));
   if (!Number.isSafeInteger(amount) || amount <= 0) return null;
