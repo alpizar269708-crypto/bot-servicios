@@ -7089,6 +7089,15 @@ async function handleMessage(msg) {
       "✅ Pagado: *" + money(s.paidTotal) + "*\n\n" +
       "📊 Final: *" + money(s.accountTotal) + "*"
     );
+
+    // Después de cerrar el ciclo, inicia automáticamente la siguiente cuenta
+    // con el importe Final del corte (ya descontadas transferencias y retiros).
+    const nextAccount = await newAccount(s.accountTotal);
+    await send(jid,
+      "🆕 *CUENTA NUEVA*\n" +
+      "💵 Inicio: *" + money(nextAccount.initialAmount) + "*"
+    );
+
     // Al terminar el corte, borra la memoria de auditoría de usuarios.
     await cleanupServiceUserAudit({ atCut: true });
     return;
