@@ -3,10 +3,10 @@
 function normalizeName(value) {
   return String(value || "")
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim()
-    .replace(/\\s+/g, " ");
+    .replace(/\s+/g, " ");
 }
 
 function editDistance(a, b) {
@@ -52,14 +52,14 @@ function tokenMatchCost(queryToken, nameToken) {
 
 function rankPersonNameMatches(query, people) {
   const normalizedQuery = normalizeName(query);
-  const queryWords = normalizedQuery.split(/\\s+/).filter(Boolean);
+  const queryWords = normalizedQuery.split(/\s+/).filter(Boolean);
   if (!queryWords.length) return [];
 
   const ranked = [];
 
   for (const person of people || []) {
     const normalizedName = normalizeName(person.normalizedName || person.name);
-    const nameWords = normalizedName.split(/\\s+/).filter(Boolean);
+    const nameWords = normalizedName.split(/\s+/).filter(Boolean);
     if (!nameWords.length) continue;
 
     if (normalizedName === normalizedQuery) {
