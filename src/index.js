@@ -64,6 +64,7 @@ const {
   isMalformedCashServiceText,
   formatCashServiceConfirmation
 } = require("./cashCommand");
+const { rankPersonNameMatches } = require("./personMatching");
 const {
   RECORD_TIME_ZONE,
   parseRecordCommand,
@@ -3202,49 +3203,20 @@ async function transferServices(name, serviceIds, jid) {
 
 async function paymentNameMatches(name) {
   const c = await collections();
-  const query = norm(name).trim();
-  if (!query) return [];
-
   const people = await c.people.find({}).sort({ normalizedName: 1 }).limit(500).toArray();
-  const queryWords = query.split(/\s+/).filter(Boolean);
   const candidates = [];
 
-  for (const p of people) {
-    const normalized = norm(p.normalizedName || p.name).trim();
+  for (const person of people) {
+    const normalized = norm(person.normalizedName || person.name).trim();
     if (!normalized) continue;
 
-    const pending = await c.services.findOne({ personId: p._id, status: "pending" });
-    if (!pending) continue;
-
-    // Fragmentos del nombre y errores de hasta dos letras se aceptan.
-    // Si aparecen varias personas posibles, el flujo existente pregunta cuál.
-    const nameWords = normalized.split(/\s+/).filter(Boolean);
-    const directMatch = normalized.includes(query) || query.includes(normalized);
-    const wordMatches = queryWords.every(qw =>
-      nameWords.some(nw => {
-        if (nw.includes(qw) || qw.includes(nw)) return true;
-        const maxDistance = qw.length >= 5 ? 2 : qw.length >= 4 ? 1 : 0;
-        return maxDistance > 0 && editDistance(qw, nw) <= maxDistance;
-      })
-    );
-
-    if (directMatch || wordMatches) {
-      candidates.push({
-        person: p,
-        score: directMatch ? 0 : 1,
-        distance: editDistance(query, normalized)
-      });
-    }
+    const pending = await c.services.findOne({ personId: person._id, status: "pending" });
+    if (pending) candidates.push(person);
   }
 
-  candidates.sort((a, b) =>
-    a.score - b.score ||
-    a.distance - b.distance ||
-    norm(a.person.name).localeCompare(norm(b.person.name), "es")
-  );
-
-  return candidates.slice(0, 20).map(x => x.person);
+  return rankPersonNameMatches(name, candidates);
 }
+
 function formatServiceDate(date) {
   return new Date(date).toLocaleDateString("es-MX", {
     timeZone: "America/Mexico_City",
